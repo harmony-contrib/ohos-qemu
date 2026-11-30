@@ -5991,7 +5991,10 @@ expected_machine = int(sys.argv[2])
 verify_elf_markers(
     Path(sys.argv[3]),
     expected_machine,
-    (b"OHOS_QEMU_AMS_SAME_APP_FG_CALL_V2",),
+    (
+        b"OHOS_QEMU_AMS_SAME_APP_FG_CALL_V2",
+        b"OHOS_QEMU_SCB_STALE_SPECIFIED_GUARD_V2",
+    ),
 )
 verify_elf_markers(
     Path(sys.argv[4]),
