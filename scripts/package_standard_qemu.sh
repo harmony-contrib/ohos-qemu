@@ -5951,6 +5951,39 @@ verify_qemu_runtime_capabilities() {
       --vendor-image "${vendor_image}"
     echo "QEMU Mesa 4x4 bounds & 2in1 WM compatibility verified for ${product}"
   fi
+
+  local markers_tmpdir
+  markers_tmpdir="$(mktemp -d)"
+  local abilityms_so="${markers_tmpdir}/libabilityms.z.so"
+  if ! dump_first_image_file "${system_image}" "${abilityms_so}" \
+      /system/lib64/platformsdk/libabilityms.z.so \
+      /system/lib/platformsdk/libabilityms.z.so \
+      /lib64/platformsdk/libabilityms.z.so \
+      /lib/platformsdk/libabilityms.z.so; then
+    rm -rf "${markers_tmpdir}"
+    echo "missing libabilityms.z.so in ${system_image}" >&2
+    exit 1
+  fi
+  if ! python3 - "${SCRIPT_DIR}" "${expected_machine}" "${abilityms_so}" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from verify_qemu_mesa_bounds_image import verify_elf_markers
+
+expected_machine = int(sys.argv[2])
+verify_elf_markers(
+    Path(sys.argv[3]),
+    expected_machine,
+    (b"OHOS_QEMU_AMS_SAME_APP_FG_CALL_V2",),
+)
+PY
+  then
+    rm -rf "${markers_tmpdir}"
+    exit 1
+  fi
+  rm -rf "${markers_tmpdir}"
+  echo "QEMU AMS foreground-process startAbility marker verified for ${product}"
 }
 
 write_full_device_profile_evidence() {

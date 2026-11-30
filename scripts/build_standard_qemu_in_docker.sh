@@ -443,6 +443,7 @@ FUSION_SERVICE_DOMAINS_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/security/seli
 FUSION_PARTNER_PARAMETER_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/security/selinux_adapter/fusion_partner_parameter/apply.sh"
 ACCOUNT_TABLE_FORMAT_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/startup/init/account_table_format/apply.sh"
 VULKAN_OHOS_SURFACE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/third_party/vulkan-loader/ohos_surface_dispatch/apply.sh"
+AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT="${PATCH_ROOT}/common/foundation/ability/ability_runtime/same_app_fg_startability/apply.sh"
 RELEASE_HAP_DEPENDENCIES_SCRIPT="${PATCH_ROOT}/common/build/compile_app/release_dependencies/apply.sh"
 SDK_CORTEX_M_COMPONENT_SCRIPT="${PATCH_ROOT}/common/third_party/musl/cortex_m_sdk/apply.sh"
 GITHUB_LFS_ASSET_COMPONENT_SCRIPT="${PATCH_ROOT}/common/build/github_lfs_assets/apply.sh"
@@ -3539,6 +3540,10 @@ for rel, pairs in number_identity_32bit_fixes.items():
         if rewound != txt:
             fp.write_text(rewound, encoding="utf-8")
 PY
+  # Rewind AMS same-app foreground startability before usb_midi_shared_device,
+  # product_profile, and qemu_source_prefix579 check their predecessor vectors.
+  bash "${AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
+    2>&1 | tee "${CACHE_ROOT}/logs/prepare_ams_same_app_fg_startability_prefix.log"
   # Restore the complete USB/MIDI/MTP predecessor, including all three new files.
   # Partial/unknown vectors remain untouched; all original guards still run.
   bash "${QEMU_USB_MIDI_SHARED_DEVICE_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
@@ -4271,6 +4276,10 @@ PY
   python3 "${PATCH_ROOT}/common/foundation/ability/ability_runtime/service_idle_startid/prepare_sdk26.py" \
     --source-root "${OHOS_ROOT}" --sdk-ets-root "${OHOS_ROOT}/prebuilts/ohos-sdk/linux/26.0.0/ets" \
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_service_idle_sdk26.log"
+  bash "${AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" \
+    2>&1 | tee "${CACHE_ROOT}/logs/apply_ams_same_app_fg_startability_component.log"
+  bash "${AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --require-patched \
+    2>&1 | tee "${CACHE_ROOT}/logs/verify_ams_same_app_fg_startability_component.log"
   bash "${PATCH_ROOT}/common/applications/standard/settings_data/accessibility_notification_defaults/apply.sh" --source-root "${OHOS_ROOT}" \
     2>&1 | tee "${CACHE_ROOT}/logs/apply_settings_notification_defaults.log"
   bash "${PATCH_ROOT}/common/foundation/multimedia/av_session/qemu_panel_lifecycle/apply.sh" --source-root "${OHOS_ROOT}" \
