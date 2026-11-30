@@ -4800,6 +4800,7 @@ PC_2IN1_PRODUCT_PARAMETERS = (
     ("const.window.support_window_pcmode_switch", "true"),
     ("persist.sceneboard.ispcmode", "false"),
     ("const.window.device.default_screen_rotation", "0"),
+    ("const.filemanager.full_mount.enable", "true"),
 )
 GRID_LAYOUT_CONFIG_2IN1 = {
     "iconSize": 56,
@@ -6259,6 +6260,9 @@ PY
     require_image_file_contains "${sys_prod_image}" "2in1 default landscape screen rotation" \
       "const.window.device.default_screen_rotation=0" \
       /etc/param/product_virt.para /sys_prod/etc/param/product_virt.para
+    require_image_file_contains "${sys_prod_image}" "2in1 filemanager full mount for NDK UserDir" \
+      "const.filemanager.full_mount.enable=true" \
+      /etc/param/product_virt.para /sys_prod/etc/param/product_virt.para
     require_image_path "${system_image}" "2in1 landscape desktop grid config" \
       /system/etc/desktop/grid_layout_config.json \
       /etc/desktop/grid_layout_config.json
@@ -6288,6 +6292,21 @@ PY
       /system/lib/libtel_core_service.z.so \
       /lib64/libtel_core_service.z.so \
       /lib/libtel_core_service.z.so
+    local phone_product_para_tmpdir
+    phone_product_para_tmpdir="$(mktemp -d)"
+    local phone_product_para="${phone_product_para_tmpdir}/product_virt.para"
+    if ! dump_first_image_file "${sys_prod_image}" "${phone_product_para}" \
+      /etc/param/product_virt.para /sys_prod/etc/param/product_virt.para; then
+      rm -rf "${phone_product_para_tmpdir}"
+      echo "phone product_virt.para is missing from ${sys_prod_image}" >&2
+      exit 1
+    fi
+    if grep -Fq "const.filemanager.full_mount.enable=true" "${phone_product_para}"; then
+      rm -rf "${phone_product_para_tmpdir}"
+      echo "unexpected 2in1 filemanager full mount property enabled on phone in ${sys_prod_image}" >&2
+      exit 1
+    fi
+    rm -rf "${phone_product_para_tmpdir}"
   fi
   echo "full ${DEVICE_TYPE} source profile and runtime artifacts verified for ${product}"
 }
