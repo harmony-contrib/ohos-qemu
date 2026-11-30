@@ -5952,6 +5952,15 @@ verify_qemu_runtime_capabilities() {
     echo "QEMU Mesa 4x4 bounds & 2in1 WM compatibility verified for ${product}"
   fi
 
+  require_image_file_contains "${system_image}" "init /dev/shm POSIX shm creation" \
+    "mkdir /dev/shm 01777 root root" \
+    /system/etc/init.cfg \
+    /etc/init.cfg
+  require_image_file_contains "${system_image}" "init PATH export for appspawn" \
+    "export PATH /sbin:/system/bin:/vendor/bin:/bin" \
+    /system/etc/init.cfg \
+    /etc/init.cfg
+
   local markers_tmpdir
   markers_tmpdir="$(mktemp -d)"
   local abilityms_so="${markers_tmpdir}/libabilityms.z.so"

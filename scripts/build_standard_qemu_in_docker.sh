@@ -442,6 +442,7 @@ FUSION_ACCOUNTS_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/startup/init/fusion_
 FUSION_SERVICE_DOMAINS_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/security/selinux_adapter/fusion_service_domains/apply.sh"
 FUSION_PARTNER_PARAMETER_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/security/selinux_adapter/fusion_partner_parameter/apply.sh"
 ACCOUNT_TABLE_FORMAT_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/startup/init/account_table_format/apply.sh"
+INIT_POSIX_SHM_PATH_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/startup/init/posix_shm_and_path/apply.sh"
 VULKAN_OHOS_SURFACE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/third_party/vulkan-loader/ohos_surface_dispatch/apply.sh"
 AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT="${PATCH_ROOT}/common/foundation/ability/ability_runtime/same_app_fg_startability/apply.sh"
 QEMU_MUSL_STACK_SIZE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/vendor/ohemu/musl_stack_size/apply.sh"
@@ -4263,6 +4264,8 @@ PY
     2>&1 | tee "${CACHE_ROOT}/logs/apply_fusion_partner_parameter_component.log"
   bash "${ACCOUNT_TABLE_FORMAT_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" \
     2>&1 | tee "${CACHE_ROOT}/logs/apply_account_table_format_component.log"
+  bash "${INIT_POSIX_SHM_PATH_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" \
+    2>&1 | tee "${CACHE_ROOT}/logs/apply_init_posix_shm_and_path_component.log"
   bash "${VULKAN_OHOS_SURFACE_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" \
     2>&1 | tee "${CACHE_ROOT}/logs/apply_vulkan_ohos_surface_component.log"
   apply_qemu_absolute_pointer_component

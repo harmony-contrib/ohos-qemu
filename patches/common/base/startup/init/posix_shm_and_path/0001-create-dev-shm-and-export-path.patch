@@ -1,0 +1,19 @@
+diff --git a/base/startup/init/services/etc/init.cfg b/base/startup/init/services/etc/init.cfg
+--- a/base/startup/init/services/etc/init.cfg
++++ b/base/startup/init/services/etc/init.cfg
+@@ -64,6 +64,7 @@
+                 "chown system system /proc/pressure/memory",
+                 "chmod 0664 /proc/pressure/memory",
+                 "mkdir /dev/fscklogs 0770 root system",
++                "mkdir /dev/shm 01777 root root",
+                 "write /proc/sys/abi/swp 1",
+                 "symlink /proc/self/fd /dev/fd",
+                 "export DOWNLOAD_CACHE /data/cache",
+@@ -79,6 +80,7 @@
+                 "ifup lo",
+                 "hostname localhost",
+                 "domainname localdomain",
++                "export PATH /sbin:/system/bin:/vendor/bin:/bin",
+                 "export TMPDIR /data/local/tmp"
+             ]
+         }, {
