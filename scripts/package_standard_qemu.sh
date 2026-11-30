@@ -6069,6 +6069,10 @@ if effective_profile not in inherit:
     raise SystemExit(f"{config_path} does not inherit {effective_profile}")
 if "productdefine/common/inherit/rich.json" not in inherit:
     raise SystemExit(f"{config_path} lost the rich base profile")
+expected_stack_size = 2097152 if product == "armv7a_virt" else 8388608
+actual_stack_size = config.get("device_stack_size")
+if type(actual_stack_size) is not int or actual_stack_size != expected_stack_size:
+    raise SystemExit(f"{config_path} has unexpected device_stack_size={actual_stack_size!r}; expected {expected_stack_size}")
 if metadata.get("profile") != profile_name:
     raise SystemExit(f"invalid full {device_type} metadata: {metadata_path}")
 if metadata.get("app_compatibility_parameter") != app_compatibility_parameter:

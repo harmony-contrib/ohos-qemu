@@ -444,6 +444,7 @@ FUSION_PARTNER_PARAMETER_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/security/se
 ACCOUNT_TABLE_FORMAT_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/startup/init/account_table_format/apply.sh"
 VULKAN_OHOS_SURFACE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/third_party/vulkan-loader/ohos_surface_dispatch/apply.sh"
 AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT="${PATCH_ROOT}/common/foundation/ability/ability_runtime/same_app_fg_startability/apply.sh"
+QEMU_MUSL_STACK_SIZE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/vendor/ohemu/musl_stack_size/apply.sh"
 RELEASE_HAP_DEPENDENCIES_SCRIPT="${PATCH_ROOT}/common/build/compile_app/release_dependencies/apply.sh"
 SDK_CORTEX_M_COMPONENT_SCRIPT="${PATCH_ROOT}/common/third_party/musl/cortex_m_sdk/apply.sh"
 GITHUB_LFS_ASSET_COMPONENT_SCRIPT="${PATCH_ROOT}/common/build/github_lfs_assets/apply.sh"
@@ -3540,8 +3541,10 @@ for rel, pairs in number_identity_32bit_fixes.items():
         if rewound != txt:
             fp.write_text(rewound, encoding="utf-8")
 PY
-  # Rewind AMS same-app foreground startability before usb_midi_shared_device,
-  # product_profile, and qemu_source_prefix579 check their predecessor vectors.
+  # Rewind musl stack size and AMS same-app foreground startability before
+  # usb_midi_shared_device, product_profile, and qemu_source_prefix579 check their predecessor vectors.
+  bash "${QEMU_MUSL_STACK_SIZE_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
+    2>&1 | tee "${CACHE_ROOT}/logs/prepare_qemu_musl_stack_size_prefix.log"
   bash "${AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_ams_same_app_fg_startability_prefix.log"
   # Restore the complete USB/MIDI/MTP predecessor, including all three new files.
@@ -4498,6 +4501,12 @@ for product in products:
 print("configured 2in1 required SysCap contract declarations for:", " ".join(products))
 PY
   fi
+  local -a musl_stack_args=(--source-root "${OHOS_ROOT}")
+  for product in "${PRODUCTS[@]}"; do musl_stack_args+=(--product "${product}"); done
+  bash "${QEMU_MUSL_STACK_SIZE_COMPONENT_SCRIPT}" "${musl_stack_args[@]}" \
+    2>&1 | tee "${CACHE_ROOT}/logs/apply_qemu_musl_stack_size_component.log"
+  bash "${QEMU_MUSL_STACK_SIZE_COMPONENT_SCRIPT}" "${musl_stack_args[@]}" --require-patched \
+    2>&1 | tee "${CACHE_ROOT}/logs/verify_qemu_musl_stack_size_component.log"
   # Pin only the existing developer-mode sh permissions for the new QEMU types.
   bash "${PATCH_ROOT}/common/base/security/selinux_adapter/qemu_sh_baseline/apply.sh" \
     --source-root "${OHOS_ROOT}" --profile "${usb_midi_source_profile}" \
