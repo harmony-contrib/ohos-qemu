@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 from verify_alsa_config_image import debugfs_path, file_sha256
+from verify_runtime_elf_contract import read_elf_bytes, verify_no_unresolved_unwind
 from ext_image_entries import dump_unique_file
 
 ARCHES = {"armv7a": ("armeabi-v7a", 1, 40), "arm64": ("arm64-v8a", 2, 183),
@@ -56,6 +57,7 @@ def verify_hap(path, arch):
                     struct.unpack_from("<H", content, 16)[0] != 3 or
                     struct.unpack_from("<H", content, 18)[0] != machine):
                 raise ValueError("ArkWeb native library has wrong actual ELF ABI: " + name)
+            verify_no_unresolved_unwind(read_elf_bytes(content, name), name)
             records[name] = {"sha256": hashlib.sha256(content).hexdigest(), "size": len(content),
                              "elf_class": elf_class, "elf_machine": machine}
         return {"abi": abi, "bundle_name": "com.ohos.arkwebcore", "native_libraries": records,

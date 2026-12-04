@@ -45,3 +45,5 @@ bash "${PATCH_ROOT}/lib/apply_patch.sh" \
   "${SOURCE_ROOT}" "${SCRIPT_DIR}/0017-use-openharmony-libcxx-abi-namespace.patch"
 bash "${PATCH_ROOT}/lib/apply_patch.sh" \
   "${SOURCE_ROOT}" "${SCRIPT_DIR}/0018-match-openharmony-libcxx-abi-version.patch"
+bash "${PATCH_ROOT}/lib/apply_patch.sh" \
+  "${SOURCE_ROOT}" "${SCRIPT_DIR}/0019-link-ohos-runtime-libs-after-inputs.patch"

@@ -6008,6 +6008,28 @@ PY
   fi
   rm -rf "${markers_tmpdir}"
   echo "QEMU AMS foreground-process startAbility & Vulkan null-surface markers verified for ${product}"
+
+  if [ "${QEMU_VULKAN_COMPONENT:-1}" = "1" ]; then
+    local swiftshader_tmpdir
+    swiftshader_tmpdir="$(mktemp -d)"
+    local swiftshader_so="${swiftshader_tmpdir}/libvk_swiftshader.so"
+    if ! dump_first_image_file "${system_image}" "${swiftshader_so}" \
+        /system/lib64/libvk_swiftshader.so \
+        /system/lib/libvk_swiftshader.so \
+        /lib64/libvk_swiftshader.so \
+        /lib/libvk_swiftshader.so; then
+      rm -rf "${swiftshader_tmpdir}"
+      echo "missing libvk_swiftshader.so in ${system_image}" >&2
+      exit 1
+    fi
+    if ! python3 "${SCRIPT_DIR}/verify_runtime_elf_contract.py" \
+        --machine "${expected_machine}" --elf "${swiftshader_so}" --forbid-unresolved-unwind; then
+      rm -rf "${swiftshader_tmpdir}"
+      exit 1
+    fi
+    rm -rf "${swiftshader_tmpdir}"
+    echo "QEMU SwiftShader dynamic unwind contract verified for ${product}"
+  fi
 }
 
 write_full_device_profile_evidence() {

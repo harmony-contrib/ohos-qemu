@@ -28,3 +28,10 @@ standalone JSVM dependency (`v8_enable_i18n_support=true`,
 `icu_use_data_file=false`). It must not silently disable Intl or depend on the
 separate ArkWeb HAP's data files. Actual per-ABI GN arguments and current patch
 content are recorded and verified; Intl behavior still needs new-guest tests.
+
+`0019-link-ohos-runtime-libs-after-inputs.patch` updates `runtime_library` `ldflags`
+for mainline Clang so `arm` statically links hidden `libunwind.a` (`--exclude-libs=libunwind.a`
+with `--whole-archive`) before `-lm -lunwind -lc` (keeping `libs` unchanged for
+Rust's `libc` crate), preventing ARM EHABI unwinder symbols (`_Unwind_VRS_Get`, etc.)
+from binding to the API 26 NDK `libc.so` stub when missing from guest `/system/lib/ld-musl-arm.so.1`
+(Issue #49).
