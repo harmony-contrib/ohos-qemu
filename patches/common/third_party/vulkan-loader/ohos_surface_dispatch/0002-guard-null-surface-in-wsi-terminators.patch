@@ -1,0 +1,43 @@
+diff --git a/third_party/vulkan-loader/loader/wsi.c b/third_party/vulkan-loader/loader/wsi.c
+index 71f8bd2..c9ae47c 100644
+--- a/third_party/vulkan-loader/loader/wsi.c
++++ b/third_party/vulkan-loader/loader/wsi.c
+@@ -251,6 +251,12 @@ VKAPI_ATTR VkResult VKAPI_CALL terminator_GetPhysicalDeviceSurfaceSupportKHR(VkP
+     }
+     *pSupported = false;
+ 
++    if (VK_NULL_HANDLE == surface) {
++        loader_log(loader_inst, VULKAN_LOADER_ERROR_BIT, 0,
++                   "VK_NULL_HANDLE passed into vkGetPhysicalDeviceSurfaceSupportKHR for surface!");
++        return VK_ERROR_SURFACE_LOST_KHR;
++    }
++
+     if (NULL == icd_term->dispatch.GetPhysicalDeviceSurfaceSupportKHR) {
+         // set pSupported to false as this driver doesn't support WSI functionality
+         *pSupported = false;
+@@ -306,6 +312,13 @@ VKAPI_ATTR VkResult VKAPI_CALL terminator_GetPhysicalDeviceSurfaceCapabilitiesKH
+         abort();
+     }
+ 
++    if (VK_NULL_HANDLE == surface) {
++        memset(pSurfaceCapabilities, 0, sizeof(VkSurfaceCapabilitiesKHR));
++        loader_log(loader_inst, VULKAN_LOADER_ERROR_BIT, 0,
++                   "VK_NULL_HANDLE passed into vkGetPhysicalDeviceSurfaceCapabilitiesKHR for surface!");
++        return VK_ERROR_SURFACE_LOST_KHR;
++    }
++
+     if (NULL == icd_term->dispatch.GetPhysicalDeviceSurfaceCapabilitiesKHR) {
+         // Zero out the capabilities as this driver doesn't support WSI functionality
+         memset(pSurfaceCapabilities, 0, sizeof(VkSurfaceCapabilitiesKHR));
+@@ -492,6 +505,11 @@ VKAPI_ATTR VkResult VKAPI_CALL terminator_CreateSwapchainKHR(VkDevice device, co
+                    "extension enabled?");
+         return VK_SUCCESS;
+     }
++    if (VK_NULL_HANDLE == pCreateInfo->surface) {
++        loader_log((struct loader_instance *)icd_term->this_instance, VULKAN_LOADER_ERROR_BIT, 0,
++                   "VK_NULL_HANDLE passed into vkCreateSwapchainKHR for pCreateInfo->surface!");
++        return VK_ERROR_SURFACE_LOST_KHR;
++    }
+     VkIcdSurface *icd_surface = (VkIcdSurface *)(uintptr_t)pCreateInfo->surface;
+     if (NULL != icd_term->surface_list.list &&
+         icd_term->surface_list.capacity > icd_surface->surface_index * sizeof(VkSurfaceKHR) &&

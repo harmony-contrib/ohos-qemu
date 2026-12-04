@@ -5965,16 +5965,22 @@ verify_qemu_runtime_capabilities() {
   local markers_tmpdir
   markers_tmpdir="$(mktemp -d)"
   local abilityms_so="${markers_tmpdir}/libabilityms.z.so"
+  local vulkan_so="${markers_tmpdir}/libvulkan.so"
   if ! dump_first_image_file "${system_image}" "${abilityms_so}" \
       /system/lib64/platformsdk/libabilityms.z.so \
       /system/lib/platformsdk/libabilityms.z.so \
       /lib64/platformsdk/libabilityms.z.so \
-      /lib/platformsdk/libabilityms.z.so; then
+      /lib/platformsdk/libabilityms.z.so || \
+     ! dump_first_image_file "${system_image}" "${vulkan_so}" \
+      /system/lib64/platformsdk/libvulkan.so \
+      /system/lib/platformsdk/libvulkan.so \
+      /lib64/platformsdk/libvulkan.so \
+      /lib/platformsdk/libvulkan.so; then
     rm -rf "${markers_tmpdir}"
-    echo "missing libabilityms.z.so in ${system_image}" >&2
+    echo "missing libabilityms.z.so or libvulkan.so in ${system_image}" >&2
     exit 1
   fi
-  if ! python3 - "${SCRIPT_DIR}" "${expected_machine}" "${abilityms_so}" <<'PY'
+  if ! python3 - "${SCRIPT_DIR}" "${expected_machine}" "${abilityms_so}" "${vulkan_so}" <<'PY'
 import sys
 from pathlib import Path
 
@@ -5987,13 +5993,18 @@ verify_elf_markers(
     expected_machine,
     (b"OHOS_QEMU_AMS_SAME_APP_FG_CALL_V2",),
 )
+verify_elf_markers(
+    Path(sys.argv[4]),
+    expected_machine,
+    (b"VK_NULL_HANDLE passed into vkGetPhysicalDeviceSurfaceSupportKHR",),
+)
 PY
   then
     rm -rf "${markers_tmpdir}"
     exit 1
   fi
   rm -rf "${markers_tmpdir}"
-  echo "QEMU AMS foreground-process startAbility marker verified for ${product}"
+  echo "QEMU AMS foreground-process startAbility & Vulkan null-surface markers verified for ${product}"
 }
 
 write_full_device_profile_evidence() {
