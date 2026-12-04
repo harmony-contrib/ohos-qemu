@@ -1,0 +1,181 @@
+diff --git a/foundation/ability/ability_runtime/services/abilitymgr/src/ability_manager_service.cpp b/foundation/ability/ability_runtime/services/abilitymgr/src/ability_manager_service.cpp
+index facaff4..15a1766 100644
+--- a/foundation/ability/ability_runtime/services/abilitymgr/src/ability_manager_service.cpp
++++ b/foundation/ability/ability_runtime/services/abilitymgr/src/ability_manager_service.cpp
+@@ -16,6 +16,7 @@
+ #include "ability_manager_service.h"
+ 
+ #include <charconv>
++#include <mutex>
+ #include <sys/epoll.h>
+ #include <unordered_map>
+ 
+@@ -336,6 +337,104 @@ bool IsEmbeddableStart(int32_t screenMode)
+     return screenMode == AAFwk::EMBEDDED_FULL_SCREEN_MODE ||
+         screenMode == AAFwk::EMBEDDED_HALF_SCREEN_MODE;
+ }
++
++struct QemuSpecifiedFgContinuationState {
++    std::string bundleName;
++    uint32_t accessTokenId = 0;
++    int32_t pid = 0;
++    int64_t lastBgTimeMs = 0;
++    bool siblingSelfTerminated = false;
++};
++
++std::mutex &GetQemuSpecifiedFgContinuationMutex()
++{
++    static std::mutex gQemuSpecifiedFgContinuationMutex;
++    return gQemuSpecifiedFgContinuationMutex;
++}
++
++QemuSpecifiedFgContinuationState &GetQemuSpecifiedFgContinuationState()
++{
++    static QemuSpecifiedFgContinuationState gQemuSpecifiedFgContinuationState;
++    return gQemuSpecifiedFgContinuationState;
++}
++
++void RecordQemuSpecifiedForeground(
++    const std::string &bundleName, uint32_t accessTokenId, pid_t pid, bool isSpecified)
++{
++    if (bundleName.empty() || AppUtils::GetInstance().IsLauncher(bundleName) ||
++        bundleName == "com.ohos.sceneboard") {
++        return;
++    }
++    std::lock_guard<std::mutex> lock(GetQemuSpecifiedFgContinuationMutex());
++    auto &state = GetQemuSpecifiedFgContinuationState();
++    if (isSpecified && pid > 0) {
++        state.bundleName = bundleName;
++        state.accessTokenId = accessTokenId;
++        state.pid = static_cast<int32_t>(pid);
++        state.lastBgTimeMs = 0;
++        state.siblingSelfTerminated = false;
++    } else {
++        state = {};
++    }
++}
++
++void RecordQemuSpecifiedBackground(
++    const std::string &bundleName, uint32_t accessTokenId, pid_t pid)
++{
++    if (bundleName.empty() || pid <= 0) {
++        return;
++    }
++    std::lock_guard<std::mutex> lock(GetQemuSpecifiedFgContinuationMutex());
++    auto &state = GetQemuSpecifiedFgContinuationState();
++    if (state.bundleName == bundleName && state.accessTokenId == accessTokenId &&
++        state.pid == static_cast<int32_t>(pid)) {
++        state.lastBgTimeMs = AbilityUtil::SystemTimeMillis();
++    }
++}
++
++void RecordQemuSpecifiedCloseByScb(
++    const std::string &bundleName, uint32_t accessTokenId, pid_t pid, bool isUserRequestedExit)
++{
++    if (bundleName.empty() || AppUtils::GetInstance().IsLauncher(bundleName) ||
++        bundleName == "com.ohos.sceneboard") {
++        return;
++    }
++    std::lock_guard<std::mutex> lock(GetQemuSpecifiedFgContinuationMutex());
++    auto &state = GetQemuSpecifiedFgContinuationState();
++    if (isUserRequestedExit) {
++        if (state.bundleName == bundleName && state.accessTokenId == accessTokenId) {
++            state = {};
++        }
++        return;
++    }
++    if (pid > 0) {
++        state.bundleName = bundleName;
++        state.accessTokenId = accessTokenId;
++        state.pid = static_cast<int32_t>(pid);
++        state.lastBgTimeMs = AbilityUtil::SystemTimeMillis();
++        state.siblingSelfTerminated = true;
++    }
++}
++
++bool MatchesQemuSpecifiedContinuation(
++    const std::string &bundleName, uint32_t accessTokenId, int32_t pid)
++{
++    if (bundleName.empty() || pid <= 0) {
++        return false;
++    }
++    std::lock_guard<std::mutex> lock(GetQemuSpecifiedFgContinuationMutex());
++    const auto &state = GetQemuSpecifiedFgContinuationState();
++    if (state.bundleName != bundleName || state.accessTokenId != accessTokenId ||
++        state.pid != pid) {
++        return false;
++    }
++    if (state.siblingSelfTerminated) {
++        return true;
++    }
++    constexpr int64_t kQemuSpecifiedBgWindowMs = 1500;
++    return state.lastBgTimeMs > 0 &&
++        (AbilityUtil::SystemTimeMillis() - state.lastBgTimeMs) <= kQemuSpecifiedBgWindowMs;
++}
+ } // namespace
+ 
+ using namespace std::chrono;
+@@ -5530,6 +5629,11 @@ int AbilityManagerService::CloseUIAbilityBySCB(const sptr<SessionInfo> &sessionI
+     eventInfo->bundleName = abilityRecord->GetAbilityInfo().bundleName;
+     eventInfo->abilityName = abilityRecord->GetAbilityInfo().name;
+     SendAbilityEvent(EventName::CLOSE_ABILITY, HISYSEVENT_BEHAVIOR, eventInfo);
++    if (abilityRecord->GetAbilityInfo().type == AppExecFwk::AbilityType::PAGE &&
++        abilityRecord->GetAbilityInfo().launchMode == AppExecFwk::LaunchMode::SPECIFIED) {
++        RecordQemuSpecifiedCloseByScb(abilityRecord->GetAbilityInfo().bundleName,
++            abilityRecord->GetApplicationInfo().accessTokenId, abilityRecord->GetPid(), isUserRequestedExit);
++    }
+     if (isUserRequestedExit) {
+         CHECK_POINTER_AND_RETURN(appExitReasonHelper_, ERR_NULL_OBJECT);
+         AAFwk::ExitReason exitReason = { REASON_NORMAL, "User Request" };
+@@ -8398,6 +8502,19 @@ int AbilityManagerService::AbilityTransitionDone(const sptr<IRemoteObject> &toke
+         return dataAbilityManager->AbilityTransitionDone(token, state);
+     }
+ 
++    if (type == AppExecFwk::AbilityType::PAGE) {
++        pid_t recordPid = abilityRecord->GetPid() > 0 ? abilityRecord->GetPid() : callerPid;
++        if (targetState == AbilityState::FOREGROUND || targetState == AbilityState::ACTIVE) {
++            RecordQemuSpecifiedForeground(abilityInfo.bundleName,
++                abilityRecord->GetApplicationInfo().accessTokenId, recordPid,
++                abilityInfo.launchMode == AppExecFwk::LaunchMode::SPECIFIED);
++        } else if (targetState == AbilityState::BACKGROUND &&
++            abilityInfo.launchMode == AppExecFwk::LaunchMode::SPECIFIED) {
++            RecordQemuSpecifiedBackground(abilityInfo.bundleName,
++                abilityRecord->GetApplicationInfo().accessTokenId, recordPid);
++        }
++    }
++
+     if (targetState == AbilityState::BACKGROUND) {
+         std::string entry = "AbilityManagerService::AbilityTransitionDone; the end of background lifecycle.";
+         FreezeUtil::GetInstance().AddLifecycleEvent(token, entry);
+@@ -13504,6 +13621,31 @@ int AbilityManagerService::IsCallFromBackground(const AbilityRequest &abilityReq
+         }
+ #endif // SUPPORT_SCREEN
+         auto abilityState = callerAbility->GetAbilityState();
++        bool isSameBundlePage = abilityState != AbilityState::TERMINATING &&
++            callerAbility->GetAbilityInfo().type == AppExecFwk::AbilityType::PAGE &&
++            abilityRequest.abilityInfo.type == AppExecFwk::AbilityType::PAGE &&
++            !callerAbility->GetAbilityInfo().bundleName.empty() &&
++            callerAbility->GetAbilityInfo().bundleName == abilityRequest.abilityInfo.bundleName &&
++            callerAbility->GetApplicationInfo().accessTokenId == abilityRequest.appInfo.accessTokenId;
++        bool isSameBundleFgProcess = processInfo.state_ == AppExecFwk::AppProcessState::APP_STATE_FOREGROUND ||
++            processInfo.isFocused || processInfo.isAbilityForegrounding;
++        bool isSameSpecifiedContinuation =
++            callerAbility->GetAbilityInfo().launchMode == AppExecFwk::LaunchMode::SPECIFIED &&
++            abilityRequest.abilityInfo.launchMode == AppExecFwk::LaunchMode::SPECIFIED &&
++            MatchesQemuSpecifiedContinuation(callerAbility->GetAbilityInfo().bundleName,
++                callerAbility->GetApplicationInfo().accessTokenId, processInfo.pid_);
++        if (isSameBundlePage && (isSameBundleFgProcess || isSameSpecifiedContinuation)) {
++#if defined(__has_attribute) && __has_attribute(retain)
++            __attribute__((used, retain))
++#elif defined(__GNUC__)
++            __attribute__((used))
++#endif
++            static const char kQemuAmsSameAppFgMarker[] = "OHOS_QEMU_AMS_SAME_APP_FG_CALL_V2";
++            TAG_LOGI(AAFwkTag::ABILITYMGR, "%{public}s: allow same-bundle startAbility (fg=%{public}d, cont=%{public}d)",
++                kQemuAmsSameAppFgMarker, isSameBundleFgProcess, isSameSpecifiedContinuation);
++            isBackgroundCall = false;
++            return ERR_OK;
++        }
+         if (abilityState == AbilityState::BACKGROUND || abilityState == AbilityState::BACKGROUNDING ||
+             // If uiability or uiextensionability ability state is foreground when terminate,
+             // it will move to background firstly. So if startAbility in onBackground() lifecycle,
