@@ -445,6 +445,7 @@ ACCOUNT_TABLE_FORMAT_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/startup/init/ac
 INIT_POSIX_SHM_PATH_COMPONENT_SCRIPT="${PATCH_ROOT}/common/base/startup/init/posix_shm_and_path/apply.sh"
 VULKAN_OHOS_SURFACE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/third_party/vulkan-loader/ohos_surface_dispatch/apply.sh"
 AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT="${PATCH_ROOT}/common/foundation/ability/ability_runtime/same_app_fg_startability/apply.sh"
+AMS_SCB_STALE_SPECIFIED_GUARD_COMPONENT_SCRIPT="${PATCH_ROOT}/common/foundation/ability/ability_runtime/scb_stale_specified_guard/apply.sh"
 QEMU_MUSL_STACK_SIZE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/vendor/ohemu/musl_stack_size/apply.sh"
 FILEMANAGER_FULL_MOUNT_COMPONENT_SCRIPT="${PATCH_ROOT}/2in1/filemanager_full_mount/apply.sh"
 RELEASE_HAP_DEPENDENCIES_SCRIPT="${PATCH_ROOT}/common/build/compile_app/release_dependencies/apply.sh"
@@ -3543,13 +3544,15 @@ for rel, pairs in number_identity_32bit_fixes.items():
         if rewound != txt:
             fp.write_text(rewound, encoding="utf-8")
 PY
-  # Rewind musl stack size, 2in1 filemanager full_mount, and AMS same-app foreground
-  # startability before usb_midi_shared_device, product_profile, and qemu_source_prefix579
-  # check their predecessor vectors.
+  # Rewind musl stack size, 2in1 filemanager full_mount, SCB stale specified
+  # guard, and AMS same-app foreground startability before usb_midi_shared_device,
+  # product_profile, and qemu_source_prefix579 check their predecessor vectors.
   bash "${QEMU_MUSL_STACK_SIZE_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_qemu_musl_stack_size_prefix.log"
   bash "${FILEMANAGER_FULL_MOUNT_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_2in1_filemanager_full_mount_prefix.log"
+  bash "${AMS_SCB_STALE_SPECIFIED_GUARD_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
+    2>&1 | tee "${CACHE_ROOT}/logs/prepare_ams_scb_stale_specified_guard_prefix.log"
   bash "${AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_ams_same_app_fg_startability_prefix.log"
   # Restore the complete USB/MIDI/MTP predecessor, including all three new files.
@@ -4290,6 +4293,10 @@ PY
     2>&1 | tee "${CACHE_ROOT}/logs/apply_ams_same_app_fg_startability_component.log"
   bash "${AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --require-patched \
     2>&1 | tee "${CACHE_ROOT}/logs/verify_ams_same_app_fg_startability_component.log"
+  bash "${AMS_SCB_STALE_SPECIFIED_GUARD_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" \
+    2>&1 | tee "${CACHE_ROOT}/logs/apply_ams_scb_stale_specified_guard_component.log"
+  bash "${AMS_SCB_STALE_SPECIFIED_GUARD_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --require-patched \
+    2>&1 | tee "${CACHE_ROOT}/logs/verify_ams_scb_stale_specified_guard_component.log"
   bash "${PATCH_ROOT}/common/applications/standard/settings_data/accessibility_notification_defaults/apply.sh" --source-root "${OHOS_ROOT}" \
     2>&1 | tee "${CACHE_ROOT}/logs/apply_settings_notification_defaults.log"
   bash "${PATCH_ROOT}/common/foundation/multimedia/av_session/qemu_panel_lifecycle/apply.sh" --source-root "${OHOS_ROOT}" \
