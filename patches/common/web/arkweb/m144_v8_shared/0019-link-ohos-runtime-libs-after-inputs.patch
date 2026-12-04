@@ -1,0 +1,43 @@
+diff --git a/src/build/config/ohos/BUILD.gn b/src/build/config/ohos/BUILD.gn
+--- a/src/build/config/ohos/BUILD.gn
++++ b/src/build/config/ohos/BUILD.gn
+@@ -168,10 +168,8 @@ config("runtime_library") {
+   if (llvm_ohos_mainline) {
+     ldflags += [
+       "-nostartfiles",
+       "-nodefaultlibs",
+-      "-lm",
+-      "-lunwind",
+-      "-lc",
++      "-Wl,--exclude-libs=libunwind.a",
+     ]
+   }
+   if (use_musl) {
+@@ -189,5 +187,13 @@ config("runtime_library") {
+                 root_build_dir) ]
+ 
+       libclang_rt_file = "$ohos_toolchain_root/lib/clang/$llvm_version/lib/arm-linux-ohos/libclang_rt.builtins.a"
++      if (llvm_ohos_mainline) {
++        ldflags += [
++          "-Wl,--whole-archive",
++          rebase_path("$ohos_toolchain_root/lib/arm-linux-ohos/libunwind.a",
++                      root_build_dir),
++          "-Wl,--no-whole-archive",
++        ]
++      }
+ 
+       if (is_asan && arkweb_asan) {
+@@ -260,6 +266,13 @@ config("runtime_library") {
+   # arm builds of libc++ starting in NDK r12 depend on unwind.
+   if (current_cpu == "arm") {
+     libs += [ "unwind" ]
+   }
++  if (llvm_ohos_mainline) {
++    ldflags += [
++      "-lm",
++      "-lunwind",
++      "-lc",
++    ]
++  }
+ 
+   # TODO(jdduke) Re-enable on mips after resolving linking

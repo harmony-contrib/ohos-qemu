@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import struct
 
-from verify_runtime_elf_contract import read_elf
+from verify_runtime_elf_contract import read_elf, verify_no_unresolved_unwind
 
 PINS = {"chromium_revision": "a8168622b056f25c2e68d5f12fe2759bad2d9a44",
         "v8_revision": "bb352490a41083cfb4fba0fadcb0c5099f4aafa7",
@@ -72,8 +72,10 @@ def validate(root, arches):
         record = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
         if manifest.get("artifacts", {}).get(arch + "/libvk_swiftshader.so") != record:
             raise ValueError("ICD checksum differs from source build: " + arch)
-        if not EXPORTS <= read_elf(path).defined or b"vkCreateSurfaceOHOS\0" not in data:
+        info = read_elf(path)
+        if not EXPORTS <= info.defined or b"vkCreateSurfaceOHOS\0" not in data:
             raise ValueError("ICD lacks loader entry points or the OHOS surface dispatch")
+        verify_no_unresolved_unwind(info, path)
         nodelete(data)
         records[arch] = record
     return records

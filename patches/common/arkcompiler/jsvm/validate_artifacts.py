@@ -8,7 +8,11 @@ import hashlib
 import json
 import re
 import struct
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
+from verify_runtime_elf_contract import read_elf, verify_no_unresolved_unwind
 
 
 ELF_MACHINES = {
@@ -121,6 +125,7 @@ def validate(root: Path, arches: list[str]) -> None:
                 raise SystemExit(
                     f"wrong ELF machine for {library}: expected {expected}, got {actual}"
                 )
+            verify_no_unresolved_unwind(read_elf(library), library)
             data = library.read_bytes()
             if b"NSt3__h" not in data:
                 raise SystemExit(

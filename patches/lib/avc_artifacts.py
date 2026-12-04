@@ -9,7 +9,7 @@ import sys
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'scripts'))
-from verify_runtime_elf_contract import read_elf, verify_machine
+from verify_runtime_elf_contract import read_elf, verify_machine, verify_no_unresolved_unwind
 
 PINS = {
     'chromium_revision': 'a8168622b056f25c2e68d5f12fe2759bad2d9a44',
@@ -91,6 +91,7 @@ def verify_binary(path, arch):
         raise ValueError('AVC must be a native-ABI little-endian ELF shared library')
     info = read_elf(path)
     verify_machine(info, machine, path)
+    verify_no_unresolved_unwind(info, path)
     if info.defined != EXPORTS:
         raise ValueError('AVC must export only the three real wrapper entry points')
     return {'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data),
