@@ -38,7 +38,11 @@ PRODUCT_META: dict[str, tuple[int, str, str, str]] = {
 MESA_REQUIRED_MARKERS: tuple[bytes, ...] = (
     b"LP_QEMU_4X4_BOUNDS_CLIP_V1",
     b"KMS_QEMU_GUARD_MAP_V1",
+    b"LP_QEMU_CONTIGUOUS_JIT_SLAB_V1",
 )
+MESA_ARCH_REQUIRED_MARKERS: dict[str, tuple[bytes, ...]] = {
+    "arm64_virt": (b"LP_QEMU_AARCH64_NO_O0_GISEL_V1",),
+}
 WM_REQUIRED_MARKERS: tuple[bytes, ...] = (
     b"OHOS_QEMU_WM_PAD_DECOR_COMPAT_V1",
 )
@@ -115,7 +119,7 @@ def verify_images(product: str, system_image: Path, vendor_image: Path) -> None:
         verify_elf_markers(
             mesa_so,
             expected_machine,
-            MESA_REQUIRED_MARKERS,
+            MESA_REQUIRED_MARKERS + MESA_ARCH_REQUIRED_MARKERS.get(product, ()),
             ("__driDriverGetExtensions_kms_swrast",),
         )
         verify_elf_markers(
