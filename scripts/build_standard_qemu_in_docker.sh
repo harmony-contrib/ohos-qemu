@@ -347,6 +347,7 @@ QEMU_KMS_MESA_BUILD_COMPONENT_SCRIPT="${PATCH_ROOT}/common/device/qemu/kms_mesa_
 MESA_KMS_MAPPING_BUILD_COMPONENT_SCRIPT="${PATCH_ROOT}/common/third_party/mesa3d/kms_mapping_build/apply.sh"
 GRAPHICS3D_SCENE_STARTUP_COMPONENT_SCRIPT="${PATCH_ROOT}/common/foundation/graphic/graphic_3d/scene_startup/apply.sh"
 QEMU_POWER_WAKELOCKS_COMPONENT_SCRIPT="${PATCH_ROOT}/common/device/qemu/power_wakelocks/apply.sh"
+QEMU_ANON_VMA_NAME_COMPONENT_SCRIPT="${PATCH_ROOT}/common/device/qemu/anon_vma_name/apply.sh"
 QEMU_POWER_BUTTON_COMPONENT_SCRIPT="${PATCH_ROOT}/common/kernel/linux/linux_6_6/qemu_power_button/apply.sh"
 QEMU_VIRTIO_GPU_S2IDLE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/kernel/linux/linux_6_6/qemu_virtio_gpu_s2idle/apply.sh"
 QEMU_BINDER_ASYNC_SENDER_COMPONENT_SCRIPT="${PATCH_ROOT}/common/kernel/linux/linux_6_6/binder_async_sender/apply.sh"
@@ -1649,10 +1650,20 @@ if path.is_file():
         )
 PY
 
+  local saved_skip_kernel="${OHOS_SKIP_KERNEL_REBUILD_IF_COMPLETE:-0}"
+  local kernel_config="${OHOS_ROOT}/out/kernel/OBJ/${kernel_obj}/.config"
+  local force_kernel_rebuild=0
   if [ "${CLEAN_KERNEL_OBJ}" = "1" ]; then
+    force_kernel_rebuild=1
+  elif [ ! -f "${kernel_config}" ] || ! grep -qx 'CONFIG_ANON_VMA_NAME=y' "${kernel_config}"; then
+    echo "kernel config missing CONFIG_ANON_VMA_NAME=y for ${product}; cleaning stale kernel obj to force rebuild"
+    force_kernel_rebuild=1
+  fi
+  if [ "${force_kernel_rebuild}" = "1" ]; then
     rm -rf "${OHOS_ROOT}/out/KERNEL_OBJ"
     rm -rf "${OHOS_ROOT}/out/kernel/OBJ/${kernel_obj}"
     rm -f "${OHOS_ROOT}/out/${product}/packages/phone/images/${kernel_image}"
+    export OHOS_SKIP_KERNEL_REBUILD_IF_COMPLETE=0
   fi
 
   local build_args=(
@@ -1766,6 +1777,7 @@ PY
     python3 "${PATCH_ROOT}/lib/sensor_features.py" \
       --features "${OHOS_ROOT}/out/preloader/${product}/features.json" --device "${DEVICE_TYPE}"
     if [ "${BUILD_ONLY_LOAD}" = "1" ]; then
+      export OHOS_SKIP_KERNEL_REBUILD_IF_COMPLETE="${saved_skip_kernel}"
       return
     fi
   fi
@@ -1781,6 +1793,7 @@ PY
     fi
   fi
   "${build_args[@]}" 2>&1 | tee "${CACHE_ROOT}/logs/build_${product}_${DEVICE_TYPE:-default}.log"
+  export OHOS_SKIP_KERNEL_REBUILD_IF_COMPLETE="${saved_skip_kernel}"
   if [ "${DEVICE_TYPE}" = "phone" ] || [ "${DEVICE_TYPE}" = "2in1" ]; then
     python3 "${PATCH_ROOT}/lib/permission_profile.py" \
       --source-root "${OHOS_ROOT}" --product "${product}" --device "${DEVICE_TYPE}"
@@ -3555,6 +3568,8 @@ PY
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_ams_scb_stale_specified_guard_prefix.log"
   bash "${AMS_SAME_APP_FG_STARTABILITY_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_ams_same_app_fg_startability_prefix.log"
+  bash "${QEMU_ANON_VMA_NAME_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
+    2>&1 | tee "${CACHE_ROOT}/logs/prepare_qemu_anon_vma_name_prefix.log"
   # Restore the complete USB/MIDI/MTP predecessor, including all three new files.
   # Partial/unknown vectors remain untouched; all original guards still run.
   bash "${QEMU_USB_MIDI_SHARED_DEVICE_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
@@ -4521,6 +4536,10 @@ PY
     2>&1 | tee "${CACHE_ROOT}/logs/apply_qemu_musl_stack_size_component.log"
   bash "${QEMU_MUSL_STACK_SIZE_COMPONENT_SCRIPT}" "${musl_stack_args[@]}" --require-patched \
     2>&1 | tee "${CACHE_ROOT}/logs/verify_qemu_musl_stack_size_component.log"
+  bash "${QEMU_ANON_VMA_NAME_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" \
+    2>&1 | tee "${CACHE_ROOT}/logs/apply_qemu_anon_vma_name_component.log"
+  bash "${QEMU_ANON_VMA_NAME_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --require-patched \
+    2>&1 | tee "${CACHE_ROOT}/logs/verify_qemu_anon_vma_name_component.log"
   if [ "${DEVICE_TYPE}" = "2in1" ]; then
     bash "${FILEMANAGER_FULL_MOUNT_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --enable \
       2>&1 | tee "${CACHE_ROOT}/logs/apply_2in1_filemanager_full_mount_component.log"

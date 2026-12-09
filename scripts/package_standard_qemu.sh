@@ -5885,6 +5885,14 @@ verify_qemu_runtime_capabilities() {
     echo "QEMU QoS kernel capability verified for ${product}"
   fi
 
+  local anon_vma_kernel_config
+  anon_vma_kernel_config="$(kernel_config_for_product "${source_root}" "${product}")"
+  if [ ! -f "${anon_vma_kernel_config}" ] || ! grep -qx 'CONFIG_ANON_VMA_NAME=y' "${anon_vma_kernel_config}"; then
+    echo "QEMU anon VMA naming requires CONFIG_ANON_VMA_NAME=y in final kernel config: ${anon_vma_kernel_config}" >&2
+    exit 1
+  fi
+  echo "QEMU CONFIG_ANON_VMA_NAME kernel capability verified for ${product}"
+
   if [ "${QEMU_VIBRATOR_COMPONENT:-1}" = "1" ]; then
     require_image_elf "${vendor_image}" "QEMU virtual vibrator product VDI" \
       "${expected_machine}" \
