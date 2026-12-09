@@ -39,6 +39,7 @@ MESA_REQUIRED_MARKERS: tuple[bytes, ...] = (
     b"LP_QEMU_4X4_BOUNDS_CLIP_V1",
     b"KMS_QEMU_GUARD_MAP_V1",
     b"LP_QEMU_CONTIGUOUS_JIT_SLAB_V1",
+    b"LP_QEMU_DEFAULT_JIT_OPT_V1",
 )
 MESA_ARCH_REQUIRED_MARKERS: dict[str, tuple[bytes, ...]] = {
     "arm64_virt": (b"LP_QEMU_AARCH64_NO_O0_GISEL_V1",),
@@ -81,6 +82,7 @@ def verify_elf_markers(
     expected_machine: int,
     markers: tuple[bytes, ...],
     required_syms: tuple[str, ...] = (),
+    forbidden_markers: tuple[bytes, ...] = (),
 ) -> None:
     info = read_elf(path)
     verify_machine(info, expected_machine, path)
@@ -90,7 +92,10 @@ def verify_elf_markers(
     payload = path.read_bytes()
     for marker in markers:
         if marker not in payload:
-            raise RuntimeError(f"{path} missing required Issue #35 marker {marker.decode('ascii')}")
+            raise RuntimeError(f"{path} missing required QEMU marker {marker.decode('ascii')}")
+    for marker in forbidden_markers:
+        if marker in payload:
+            raise RuntimeError(f"{path} retains forbidden marker {marker.decode('ascii')}")
 
 
 def _alt_system_path(rel: str) -> str:
@@ -121,6 +126,7 @@ def verify_images(product: str, system_image: Path, vendor_image: Path) -> None:
             expected_machine,
             MESA_REQUIRED_MARKERS + MESA_ARCH_REQUIRED_MARKERS.get(product, ()),
             ("__driDriverGetExtensions_kms_swrast",),
+            forbidden_markers=(b"LP_FULL_JIT_OPT",),
         )
         verify_elf_markers(
             wm_so,
