@@ -99,6 +99,7 @@ def patch_qemu_mesa_runtime_fixes(source: Path) -> None:
     lp_init_text = lp_init.read_text()
     opt_decl = (
         "#include <pthread.h>\n"
+        "#include <stdlib.h>\n"
         "#define GALLIVM_JIT_THREAD_STACK_SIZE (8u * 1024u * 1024u)\n\n"
         'DEBUG_GET_ONCE_BOOL_OPTION(lp_full_jit_opt, "LP_FULL_JIT_OPT", false)\n\n'
         "static boolean gallivm_initialized = FALSE;\n"
@@ -124,6 +125,26 @@ def patch_qemu_mesa_runtime_fixes(source: Path) -> None:
             raise ValueError("unexpected Mesa gallivm InstCombine/GVN pass setup")
         lp_init_text = lp_init_text.replace(old_passes, new_passes, 1)
 
+    old_noopt_level = (
+        "      if (gallivm_perf & GALLIVM_PERF_NO_OPT) {\n"
+        "         optlevel = None;\n"
+        "      }\n"
+    )
+    new_noopt_level = (
+        "      if (gallivm_perf & GALLIVM_PERF_NO_OPT) {\n"
+        "#if defined(PIPE_ARCH_AARCH64) || defined(__aarch64__)\n"
+        '         (void)getenv("LP_QEMU_AARCH64_NO_O0_GISEL_V1");\n'
+        "         optlevel = Less;\n"
+        "#else\n"
+        "         optlevel = None;\n"
+        "#endif\n"
+        "      }\n"
+    )
+    if new_noopt_level not in lp_init_text:
+        if lp_init_text.count(old_noopt_level) != 1:
+            raise ValueError("unexpected Mesa gallivm no-opt optlevel block")
+        lp_init_text = lp_init_text.replace(old_noopt_level, new_noopt_level, 1)
+
     old_optlevel = (
         "      else {\n"
         "         optlevel = Default;\n"
@@ -131,7 +152,12 @@ def patch_qemu_mesa_runtime_fixes(source: Path) -> None:
     )
     new_optlevel = (
         "      else {\n"
+        "#if defined(PIPE_ARCH_AARCH64) || defined(__aarch64__)\n"
+        '         (void)getenv("LP_QEMU_AARCH64_NO_O0_GISEL_V1");\n'
+        "         optlevel = debug_get_option_lp_full_jit_opt() ? Default : Less;\n"
+        "#else\n"
         "         optlevel = debug_get_option_lp_full_jit_opt() ? Default : None;\n"
+        "#endif\n"
         "      }\n"
     )
     if new_optlevel not in lp_init_text:
@@ -263,6 +289,228 @@ def patch_qemu_mesa_runtime_fixes(source: Path) -> None:
         platform_ohos.write_text(
             platform_ohos_text.replace(old_open_primary, new_open_primary, 1)
         )
+
+    lp_misc = source / "src/gallium/auxiliary/gallivm/lp_bld_misc.cpp"
+    lp_misc_text = lp_misc.read_text()
+    old_misc_includes = (
+        "#include <llvm/ExecutionEngine/SectionMemoryManager.h>\n"
+        "#include <llvm/Support/CommandLine.h>\n"
+    )
+    new_misc_includes = (
+        "#include <algorithm>\n"
+        "#include <cstdint>\n"
+        "#include <cstdlib>\n"
+        "#include <limits>\n"
+        "#include <vector>\n"
+        "#include <llvm/ExecutionEngine/SectionMemoryManager.h>\n"
+        "#include <llvm/Support/CommandLine.h>\n"
+        "#include <llvm/Support/Memory.h>\n"
+        "#include <llvm/Support/Process.h>\n"
+    )
+    if new_misc_includes not in lp_misc_text:
+        if lp_misc_text.count(old_misc_includes) != 1:
+            raise ValueError("unexpected Mesa lp_bld_misc SectionMemoryManager includes")
+        lp_misc_text = lp_misc_text.replace(old_misc_includes, new_misc_includes, 1)
+
+    old_delegate_end = (
+        "      virtual bool finalizeMemory(std::string *ErrMsg = 0) {\n"
+        "         return mgr()->finalizeMemory(ErrMsg);\n"
+        "      }\n"
+        "};\n"
+    )
+    new_delegate_end = (
+        "      virtual bool finalizeMemory(std::string *ErrMsg = 0) {\n"
+        "         return mgr()->finalizeMemory(ErrMsg);\n"
+        "      }\n"
+        "      virtual bool needsToReserveAllocationSpace() {\n"
+        "         return mgr()->needsToReserveAllocationSpace();\n"
+        "      }\n"
+        "      virtual void reserveAllocationSpace(uintptr_t CodeSize,\n"
+        "                                          uint32_t CodeAlign,\n"
+        "                                          uintptr_t RODataSize,\n"
+        "                                          uint32_t RODataAlign,\n"
+        "                                          uintptr_t RWDataSize,\n"
+        "                                          uint32_t RWDataAlign) {\n"
+        "         mgr()->reserveAllocationSpace(CodeSize, CodeAlign,\n"
+        "                                       RODataSize, RODataAlign,\n"
+        "                                       RWDataSize, RWDataAlign);\n"
+        "      }\n"
+        "};\n"
+    )
+    if new_delegate_end not in lp_misc_text:
+        if lp_misc_text.count(old_delegate_end) != 1:
+            raise ValueError("unexpected Mesa DelegatingJITMemoryManager finalizeMemory block")
+        lp_misc_text = lp_misc_text.replace(old_delegate_end, new_delegate_end, 1)
+
+    old_default_mm = (
+        'extern "C"\n'
+        "LLVMMCJITMemoryManagerRef\n"
+        "lp_get_default_memory_manager()\n"
+        "{\n"
+        "   BaseMemoryManager *mm;\n"
+        "   mm = new llvm::SectionMemoryManager();\n"
+        "   return reinterpret_cast<LLVMMCJITMemoryManagerRef>(mm);\n"
+        "}\n"
+    )
+    new_default_mm = (
+        "namespace {\n\n"
+        "class ContiguousMemoryMapper final : public llvm::SectionMemoryManager::MemoryMapper {\n"
+        "public:\n"
+        "   ContiguousMemoryMapper() = default;\n"
+        "   ~ContiguousMemoryMapper() override {\n"
+        "      for (llvm::sys::MemoryBlock &slab : Slabs) {\n"
+        "         llvm::sys::Memory::releaseMappedMemory(slab);\n"
+        "      }\n"
+        "   }\n\n"
+        "   void reserve(uintptr_t CodeSize, uint32_t CodeAlign,\n"
+        "                uintptr_t RODataSize, uint32_t RODataAlign,\n"
+        "                uintptr_t RWDataSize, uint32_t RWDataAlign) {\n"
+        "      size_t ps = pageSize();\n"
+        "      uintptr_t total = 0;\n"
+        "      if (!addGroupSize(CodeSize, CodeAlign, ps, total) ||\n"
+        "          !addGroupSize(RODataSize, RODataAlign, ps, total) ||\n"
+        "          !addGroupSize(RWDataSize, RWDataAlign, ps, total)) {\n"
+        "         return;\n"
+        "      }\n"
+        "      if (total == 0) {\n"
+        "         return;\n"
+        "      }\n"
+        "      uintptr_t slack = static_cast<uintptr_t>(2u) * ps;\n"
+        "      if (total > std::numeric_limits<uintptr_t>::max() - slack) {\n"
+        "         return;\n"
+        "      }\n"
+        "      total += slack;\n"
+        "      uintptr_t minSlab = static_cast<uintptr_t>(16u) * ps;\n"
+        "      if (total < minSlab) {\n"
+        "         total = minSlab;\n"
+        "      }\n"
+        "      if (SlabPos && SlabEnd && static_cast<uintptr_t>(SlabEnd - SlabPos) >= total) {\n"
+        "         return;\n"
+        "      }\n"
+        "      std::error_code ec;\n"
+        "      const llvm::sys::MemoryBlock *nearHint = Slabs.empty() ? nullptr : &Slabs.back();\n"
+        "      llvm::sys::MemoryBlock slab = llvm::sys::Memory::allocateMappedMemory(\n"
+        "         static_cast<size_t>(total), nearHint,\n"
+        "         llvm::sys::Memory::MF_READ | llvm::sys::Memory::MF_WRITE, ec);\n"
+        "      if (ec || slab.base() == nullptr || slab.allocatedSize() == 0) {\n"
+        "         return;\n"
+        "      }\n"
+        "      Slabs.push_back(slab);\n"
+        "      SlabPos = reinterpret_cast<uintptr_t>(slab.base());\n"
+        "      SlabEnd = SlabPos + static_cast<uintptr_t>(slab.allocatedSize());\n"
+        "   }\n\n"
+        "   llvm::sys::MemoryBlock allocateMappedMemory(\n"
+        "      llvm::SectionMemoryManager::AllocationPurpose Purpose,\n"
+        "      size_t NumBytes,\n"
+        "      const llvm::sys::MemoryBlock *const NearBlock,\n"
+        "      unsigned Flags,\n"
+        "      std::error_code &EC) override {\n"
+        "      (void)Purpose;\n"
+        "      size_t ps = pageSize();\n"
+        "      size_t req = NumBytes ? NumBytes : 1u;\n"
+        "      size_t need = (req <= std::numeric_limits<size_t>::max() - (ps - 1u))\n"
+        "         ? ((req + ps - 1u) & ~(ps - 1u)) : req;\n"
+        "      if (SlabPos && SlabEnd && need <= static_cast<size_t>(SlabEnd - SlabPos)) {\n"
+        "         uintptr_t aligned = (SlabPos + ps - 1u) & ~(static_cast<uintptr_t>(ps) - 1u);\n"
+        "         if (aligned <= SlabEnd && need <= static_cast<size_t>(SlabEnd - aligned)) {\n"
+        "            llvm::sys::MemoryBlock block(reinterpret_cast<void *>(aligned), need);\n"
+        "            if (Flags != (llvm::sys::Memory::MF_READ | llvm::sys::Memory::MF_WRITE)) {\n"
+        "               EC = llvm::sys::Memory::protectMappedMemory(block, Flags);\n"
+        "               if (EC) {\n"
+        "                  return llvm::sys::MemoryBlock();\n"
+        "               }\n"
+        "            }\n"
+        "            SlabPos = aligned + need;\n"
+        "            EC = std::error_code();\n"
+        "            return block;\n"
+        "         }\n"
+        "      }\n"
+        "      const llvm::sys::MemoryBlock *hint = Slabs.empty() ? NearBlock : &Slabs.back();\n"
+        "      return llvm::sys::Memory::allocateMappedMemory(NumBytes, hint, Flags, EC);\n"
+        "   }\n\n"
+        "   std::error_code protectMappedMemory(const llvm::sys::MemoryBlock &Block,\n"
+        "                                         unsigned Flags) override {\n"
+        "      return llvm::sys::Memory::protectMappedMemory(Block, Flags);\n"
+        "   }\n\n"
+        "   std::error_code releaseMappedMemory(llvm::sys::MemoryBlock &M) override {\n"
+        "      uintptr_t addr = reinterpret_cast<uintptr_t>(M.base());\n"
+        "      if (addr != 0) {\n"
+        "         for (const llvm::sys::MemoryBlock &slab : Slabs) {\n"
+        "            uintptr_t s = reinterpret_cast<uintptr_t>(slab.base());\n"
+        "            uintptr_t e = s + static_cast<uintptr_t>(slab.allocatedSize());\n"
+        "            if (addr >= s && addr < e) {\n"
+        "               M = llvm::sys::MemoryBlock();\n"
+        "               return std::error_code();\n"
+        "            }\n"
+        "         }\n"
+        "      }\n"
+        "      return llvm::sys::Memory::releaseMappedMemory(M);\n"
+        "   }\n\n"
+        "private:\n"
+        "   static size_t pageSize() {\n"
+        "      size_t ps = static_cast<size_t>(llvm::sys::Process::getPageSizeEstimate());\n"
+        "      return (ps && (ps & (ps - 1u)) == 0) ? ps : 4096u;\n"
+        "   }\n\n"
+        "   static bool addGroupSize(uint64_t size, uint32_t align, size_t ps, uintptr_t &total) {\n"
+        "      if (size == 0) {\n"
+        "         return true;\n"
+        "      }\n"
+        "      uint64_t a = std::max<uint64_t>(align ? align : 16u, 16u);\n"
+        "      if (size > std::numeric_limits<uint64_t>::max() - a - a) {\n"
+        "         return false;\n"
+        "      }\n"
+        "      uint64_t padded = size + a + a;\n"
+        "      uint64_t rem = padded % ps;\n"
+        "      uint64_t up = rem ? (ps - rem) : 0u;\n"
+        "      if (padded > std::numeric_limits<uint64_t>::max() - up - ps) {\n"
+        "         return false;\n"
+        "      }\n"
+        "      uint64_t pageAligned = padded + up + ps;\n"
+        "      if (pageAligned > std::numeric_limits<uintptr_t>::max() - total) {\n"
+        "         return false;\n"
+        "      }\n"
+        "      total += static_cast<uintptr_t>(pageAligned);\n"
+        "      return true;\n"
+        "   }\n\n"
+        "   std::vector<llvm::sys::MemoryBlock> Slabs;\n"
+        "   uintptr_t SlabPos = 0;\n"
+        "   uintptr_t SlabEnd = 0;\n"
+        "};\n\n"
+        "struct ContiguousMemoryMapperHolder {\n"
+        "   ContiguousMemoryMapper Mapper;\n"
+        "};\n\n"
+        "class ContiguousSectionMemoryManager final\n"
+        "   : private ContiguousMemoryMapperHolder,\n"
+        "     public llvm::SectionMemoryManager {\n"
+        "public:\n"
+        "   ContiguousSectionMemoryManager()\n"
+        "      : ContiguousMemoryMapperHolder(),\n"
+        "        llvm::SectionMemoryManager(&Mapper) {}\n\n"
+        "   bool needsToReserveAllocationSpace() override {\n"
+        "      return true;\n"
+        "   }\n\n"
+        "   void reserveAllocationSpace(uintptr_t CodeSize, uint32_t CodeAlign,\n"
+        "                               uintptr_t RODataSize, uint32_t RODataAlign,\n"
+        "                               uintptr_t RWDataSize, uint32_t RWDataAlign) override {\n"
+        "      Mapper.reserve(CodeSize, CodeAlign, RODataSize, RODataAlign,\n"
+        "                     RWDataSize, RWDataAlign);\n"
+        "   }\n"
+        "};\n\n"
+        "} // namespace\n\n"
+        'extern "C"\n'
+        "LLVMMCJITMemoryManagerRef\n"
+        "lp_get_default_memory_manager()\n"
+        "{\n"
+        '   (void)std::getenv("LP_QEMU_CONTIGUOUS_JIT_SLAB_V1");\n'
+        "   BaseMemoryManager *mm = new ContiguousSectionMemoryManager();\n"
+        "   return reinterpret_cast<LLVMMCJITMemoryManagerRef>(mm);\n"
+        "}\n"
+    )
+    if new_default_mm not in lp_misc_text:
+        if lp_misc_text.count(old_default_mm) != 1:
+            raise ValueError("unexpected Mesa lp_get_default_memory_manager block")
+        lp_misc_text = lp_misc_text.replace(old_default_mm, new_default_mm, 1)
+    lp_misc.write_text(lp_misc_text)
 
 
 def build(out_dir: Path) -> None:
