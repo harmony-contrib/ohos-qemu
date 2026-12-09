@@ -61,7 +61,7 @@ def check_cached_objects(output: Path, machine: int) -> int:
 
 
 def patch_qemu_mesa_runtime_fixes(source: Path) -> None:
-    """Unblock OpenHarmony DFX signals, bound x86 TCG JIT cost, and drop primary DRM master."""
+    """Unblock OHOS DFX signals, harden AArch64/MCJIT, restore default JIT opt, and drop primary DRM master."""
     u_thread = source / "src/util/u_thread.h"
     u_thread_text = u_thread.read_text()
     old_sigmask = (
@@ -101,7 +101,6 @@ def patch_qemu_mesa_runtime_fixes(source: Path) -> None:
         "#include <pthread.h>\n"
         "#include <stdlib.h>\n"
         "#define GALLIVM_JIT_THREAD_STACK_SIZE (8u * 1024u * 1024u)\n\n"
-        'DEBUG_GET_ONCE_BOOL_OPTION(lp_full_jit_opt, "LP_FULL_JIT_OPT", false)\n\n'
         "static boolean gallivm_initialized = FALSE;\n"
     )
     old_decl = "static boolean gallivm_initialized = FALSE;\n"
@@ -109,21 +108,6 @@ def patch_qemu_mesa_runtime_fixes(source: Path) -> None:
         if lp_init_text.count(old_decl) != 1:
             raise ValueError("unexpected Mesa gallivm_initialized declaration")
         lp_init_text = lp_init_text.replace(old_decl, opt_decl, 1)
-
-    old_passes = (
-        "      LLVMAddInstructionCombiningPass(gallivm->passmgr);\n"
-        "      LLVMAddGVNPass(gallivm->passmgr);\n"
-    )
-    new_passes = (
-        "      if (debug_get_option_lp_full_jit_opt()) {\n"
-        "         LLVMAddInstructionCombiningPass(gallivm->passmgr);\n"
-        "         LLVMAddGVNPass(gallivm->passmgr);\n"
-        "      }\n"
-    )
-    if new_passes not in lp_init_text:
-        if lp_init_text.count(old_passes) != 1:
-            raise ValueError("unexpected Mesa gallivm InstCombine/GVN pass setup")
-        lp_init_text = lp_init_text.replace(old_passes, new_passes, 1)
 
     old_noopt_level = (
         "      if (gallivm_perf & GALLIVM_PERF_NO_OPT) {\n"
@@ -145,30 +129,10 @@ def patch_qemu_mesa_runtime_fixes(source: Path) -> None:
             raise ValueError("unexpected Mesa gallivm no-opt optlevel block")
         lp_init_text = lp_init_text.replace(old_noopt_level, new_noopt_level, 1)
 
-    old_optlevel = (
-        "      else {\n"
-        "         optlevel = Default;\n"
-        "      }\n"
-    )
-    new_optlevel = (
-        "      else {\n"
-        "#if defined(PIPE_ARCH_AARCH64) || defined(__aarch64__)\n"
-        '         (void)getenv("LP_QEMU_AARCH64_NO_O0_GISEL_V1");\n'
-        "         optlevel = debug_get_option_lp_full_jit_opt() ? Default : Less;\n"
-        "#else\n"
-        "         optlevel = debug_get_option_lp_full_jit_opt() ? Default : None;\n"
-        "#endif\n"
-        "      }\n"
-    )
-    if new_optlevel not in lp_init_text:
-        if lp_init_text.count(old_optlevel) != 1:
-            raise ValueError("unexpected Mesa gallivm optlevel block")
-        lp_init_text = lp_init_text.replace(old_optlevel, new_optlevel, 1)
-
     old_perf = '   gallivm_perf = debug_get_flags_option("GALLIVM_PERF", lp_bld_perf_flags, 0 );\n'
     new_perf = (
-        '   gallivm_perf = debug_get_flags_option("GALLIVM_PERF", lp_bld_perf_flags,\n'
-        "                                         debug_get_option_lp_full_jit_opt() ? 0 : GALLIVM_PERF_NO_OPT);\n"
+        '   (void)getenv("LP_QEMU_DEFAULT_JIT_OPT_V1");\n'
+        '   gallivm_perf = debug_get_flags_option("GALLIVM_PERF", lp_bld_perf_flags, 0 );\n'
     )
     if new_perf not in lp_init_text:
         if lp_init_text.count(old_perf) != 1:
