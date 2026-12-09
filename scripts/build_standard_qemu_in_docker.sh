@@ -3543,6 +3543,33 @@ for rel, pairs in number_identity_32bit_fixes.items():
                 rewound = rewound.replace(patched_line, orig_line, 1)
         if rewound != txt:
             fp.write_text(rewound, encoding="utf-8")
+scene_impl = root / "foundation/window/window_manager/wm/src/window_scene_session_impl.cpp"
+if scene_impl.is_file() and not scene_impl.is_symlink():
+    raw = scene_impl.read_bytes()
+    nl = b"\r\n" if b"\r\n" in raw else b"\n"
+    orig_scb = (
+        "const std::unordered_set<WindowType> INVALID_SCB_WINDOW_TYPE = {\n"
+        "    WindowType::WINDOW_TYPE_WALLPAPER,\n"
+        "    WindowType::WINDOW_TYPE_DESKTOP,\n"
+        "    WindowType::WINDOW_TYPE_DOCK_SLICE,\n"
+        "    WindowType::WINDOW_TYPE_STATUS_BAR,\n"
+        "    WindowType::WINDOW_TYPE_KEYGUARD,\n"
+        "    WindowType::WINDOW_TYPE_NAVIGATION_BAR,\n"
+        "    WindowType::WINDOW_TYPE_LAUNCHER_RECENT,\n"
+        "    WindowType::WINDOW_TYPE_LAUNCHER_DOCK\n"
+        "};\n"
+    ).encode().replace(b"\n", nl)
+    patched_scb = (
+        "const std::unordered_set<WindowType> INVALID_SCB_WINDOW_TYPE = {\n"
+        "    WindowType::WINDOW_TYPE_WALLPAPER,\n"
+        "    WindowType::WINDOW_TYPE_DESKTOP,\n"
+        "    WindowType::WINDOW_TYPE_KEYGUARD,\n"
+        "    WindowType::WINDOW_TYPE_LAUNCHER_RECENT,\n"
+        "    WindowType::WINDOW_TYPE_LAUNCHER_DOCK\n"
+        "};\n"
+    ).encode().replace(b"\n", nl)
+    if raw.count(patched_scb) == 1 and raw.count(orig_scb) == 0:
+        scene_impl.write_bytes(raw.replace(patched_scb, orig_scb, 1))
 PY
   # Rewind musl stack size, 2in1 filemanager full_mount, SCB stale specified
   # guard, and AMS same-app foreground startability before usb_midi_shared_device,
