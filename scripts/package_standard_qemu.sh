@@ -1312,6 +1312,7 @@ QEMU_CAMERA_FEED="${QEMU_CAMERA_FEED:-${QEMU_CAMERA:-}}"
 QEMU_LOCALE="${QEMU_LOCALE:-${QEMU_LANG:-${OHOS_QEMU_LOCALE:-${OHOS_QEMU_LANG:-}}}}"
 QEMU_REGION="${QEMU_REGION:-${OHOS_QEMU_REGION:-}}"
 QEMU_HW_BRIDGE="${QEMU_HW_BRIDGE:-auto}"
+QEMU_ALLOW_UNSIGNED_HAP="${QEMU_ALLOW_UNSIGNED_HAP:-${OHOS_QEMU_ALLOW_UNSIGNED_HAP:-0}}"
 QEMU_BOOT_EXTRAS="${QEMU_BOOT_EXTRAS:-}"
 QEMU_HOSTFWD_EXTRAS=""
 if [ -n "${QEMU_PORT_FORWARD}" ]; then
@@ -1813,6 +1814,18 @@ if [ -n "${QEMU_REGION}" ]; then
   QEMU_BOOT_EXTRAS="${QEMU_BOOT_EXTRAS:+${QEMU_BOOT_EXTRAS} }ohos.boot.qemu.region=${QEMU_REGION}"
   echo "System region: ${QEMU_REGION}" >&2
 fi
+# QEMU_ALLOW_UNSIGNED_HAP_V1: optional boot-time toggle allowing unsigned HAP/HSP installation.
+case "$(printf '%s' "${QEMU_ALLOW_UNSIGNED_HAP}" | tr '[:upper:]' '[:lower:]')" in
+  1|true|yes|on)
+    QEMU_BOOT_EXTRAS="${QEMU_BOOT_EXTRAS:+${QEMU_BOOT_EXTRAS} }ohos.boot.qemu.allow_unsigned_hap=1"
+    echo "Unsigned HAP installation: enabled (ohos.boot.qemu.allow_unsigned_hap=1)" >&2
+    ;;
+  0|false|no|off|"") ;;
+  *)
+    echo "QEMU_ALLOW_UNSIGNED_HAP must be 0/1/true/false/yes/no/on/off, got: ${QEMU_ALLOW_UNSIGNED_HAP}" >&2
+    exit 2
+    ;;
+esac
 
 # 10. Cellular RIL Virtual AT Modem & Dynamic Hardware Bridge over VirtIO Serial
 qemu_virtio_serial_bus_added=0
@@ -2032,9 +2045,12 @@ for ro_id in ("updater", "system", "vendor"):
         text,
     )
 
-# Ensure kernel -append places ${QEMU_BOOT_EXTRAS} at the end (after ohos.required_mount.data)
-# and strips leading indentation on continuation lines so 32-bit ARM COMMAND_LINE_SIZE (1024)
-# never truncates ohos.required_mount.* parameters.
+# Ensure kernel -append places ${QEMU_BOOT_EXTRAS} after ohos.required_mount.data
+# (so 32-bit ARM COMMAND_LINE_SIZE (1024) never truncates ohos.required_mount.* parameters)
+# and ends with a trailing non-ohos.boot token ("rw") so OpenHarmony init's
+# IterateNameValuePairs() — which splits /proc/cmdline only on ' ' and leaves the
+# trailing '\n' on the final token — never attaches '\n' to an ohos.boot.* value
+# (which CheckParamValue() rejects as invalid).
 text = text.replace("oemmode=rd ${QEMU_BOOT_EXTRAS} ", "oemmode=rd ")
 text = re.sub(
     r'\\\n[ \t]+(default_boot_device=|sn=|ip=|loglevel=|console=|init=|root=|ohos\.required_mount\.)',
@@ -2044,7 +2060,14 @@ text = re.sub(
 if "${QEMU_BOOT_EXTRAS}" not in text:
     text = re.sub(
         r'(reservedsize=104857600)',
-        r'\1 ${QEMU_BOOT_EXTRAS}',
+        r'\1${QEMU_BOOT_EXTRAS:+ ${QEMU_BOOT_EXTRAS}} rw',
+        text,
+        count=1,
+    )
+else:
+    text = re.sub(
+        r'(reservedsize=104857600) \$\{QEMU_BOOT_EXTRAS\}(?! rw\b)',
+        r'\1${QEMU_BOOT_EXTRAS:+ ${QEMU_BOOT_EXTRAS}} rw',
         text,
         count=1,
     )
@@ -2144,6 +2167,8 @@ Options:
   -l, --lang, --locale TAG  System UI language/locale (e.g. en, en-US, en-GB, zh-Hans, zh-Hant, ja, ko, fr, de, es, ru, ar, vi)
       --region REGION    System ISO 3166-1 region (e.g. US, GB, CN, TW, HK, JP, KR, FR, DE)
       --hw-bridge MODE   Host-guest ohos.hw.bridge0 control channel: auto|on|off (default: auto)
+      --allow-unsigned-hap  Allow installing unsigned HAPs/HSPs (injects ohos.boot.qemu.allow_unsigned_hap=1)
+      --no-allow-unsigned-hap  Require signed HAPs (overrides QEMU_ALLOW_UNSIGNED_HAP)
   -a, --accel MODE       auto|hvf|kvm|tcg|whpx (default: auto)
   -q, --qemu PATH        Path to the qemu-system-* binary (default: \${DEFAULT_QEMU_BIN})
   -h, --help             Show this help
@@ -2159,6 +2184,7 @@ Every CLI option has a matching QEMU_* (and OHOS_QEMU_*) environment variable:
   QEMU_GPS  QEMU_SENSOR  QEMU_BATTERY  QEMU_THERMAL
   QEMU_SDCARD  QEMU_NVME / QEMU_NVME_DISK  QEMU_RTC  QEMU_WATCHDOG  QEMU_TPM
   QEMU_CLIPBOARD  QEMU_CAMERA / QEMU_CAMERA_FEED  QEMU_HW_BRIDGE
+  QEMU_ALLOW_UNSIGNED_HAP  OHOS_QEMU_ALLOW_UNSIGNED_HAP
   QEMU_CONNECT / QEMU_HDC_PORT / QEMU_HDC_HOST_PORT  QEMU_VNC_DISPLAY  QEMU_SERIAL_PORT
   QEMU_KERNEL_LOG_LEVEL  QEMU_A11Y / QEMU_ACCESSIBILITY  QEMU_QMP_SOCKET
   QEMU_ACCEL  QEMU_BIN / QEMU_PATH  QEMU_EXTRA_ARGS
@@ -2255,6 +2281,7 @@ fi
 [ -z "\${QEMU_LOCALE:-}" ] && [ -n "\${QEMU_LANG:-\${OHOS_QEMU_LOCALE:-\${OHOS_QEMU_LANG:-}}}" ] && export QEMU_LOCALE="\${QEMU_LANG:-\${OHOS_QEMU_LOCALE:-\${OHOS_QEMU_LANG:-}}}"
 [ -z "\${QEMU_REGION:-}" ] && [ -n "\${OHOS_QEMU_REGION:-}" ] && export QEMU_REGION="\${OHOS_QEMU_REGION}"
 [ -z "\${QEMU_HW_BRIDGE:-}" ] && [ -n "\${OHOS_QEMU_HW_BRIDGE:-}" ] && export QEMU_HW_BRIDGE="\${OHOS_QEMU_HW_BRIDGE}"
+[ -z "\${QEMU_ALLOW_UNSIGNED_HAP:-}" ] && [ -n "\${OHOS_QEMU_ALLOW_UNSIGNED_HAP:-}" ] && export QEMU_ALLOW_UNSIGNED_HAP="\${OHOS_QEMU_ALLOW_UNSIGNED_HAP}"
 [ -z "\${QEMU_ACCEL:-}" ] && [ -n "\${OHOS_QEMU_ACCEL:-}" ] && export QEMU_ACCEL="\${OHOS_QEMU_ACCEL}"
 [ -z "\${QEMU_BIN:-}" ] && [ -n "\${QEMU_PATH:-\${OHOS_QEMU_BIN:-\${OHOS_QEMU_PATH:-}}}" ] && export QEMU_BIN="\${QEMU_PATH:-\${OHOS_QEMU_BIN:-\${OHOS_QEMU_PATH:-}}}"
 [ -z "\${QEMU_EXTRA_ARGS:-}" ] && [ -n "\${OHOS_QEMU_EXTRA_ARGS:-}" ] && export QEMU_EXTRA_ARGS="\${OHOS_QEMU_EXTRA_ARGS}"
@@ -2474,6 +2501,14 @@ while [ "\$#" -gt 0 ]; do
       export QEMU_HW_BRIDGE="\${2:?missing hw-bridge mode}"
       shift 2
       ;;
+    --allow-unsigned-hap)
+      export QEMU_ALLOW_UNSIGNED_HAP=1
+      shift
+      ;;
+    --no-allow-unsigned-hap)
+      export QEMU_ALLOW_UNSIGNED_HAP=0
+      shift
+      ;;
     -a|--accel)
       export QEMU_ACCEL="\${2:?missing accel mode}"
       shift 2
@@ -2553,6 +2588,8 @@ export QEMU_CAMERA_FEED="\${QEMU_CAMERA_FEED:-}"
 export QEMU_LOCALE="\${QEMU_LOCALE:-}"
 export QEMU_REGION="\${QEMU_REGION:-}"
 export QEMU_HW_BRIDGE="\${QEMU_HW_BRIDGE:-auto}"
+QEMU_ALLOW_UNSIGNED_HAP="\$(normalize_qemu_bool QEMU_ALLOW_UNSIGNED_HAP "\${QEMU_ALLOW_UNSIGNED_HAP:-0}")"
+export QEMU_ALLOW_UNSIGNED_HAP
 export QEMU_ACCEL="\${QEMU_ACCEL:-auto}"
 export QEMU_BIN="\${QEMU_BIN:-\${DEFAULT_QEMU_BIN}}"
 export QEMU_RESET="\$(normalize_qemu_bool QEMU_RESET "\${QEMU_RESET:-0}")"
@@ -2743,6 +2780,7 @@ param(
   [Alias("l", "Locale", "Language")][string]\$Lang,
   [string]\$Region,
   [string]\$HwBridge,
+  [switch]\$AllowUnsignedHap,
   [Alias("a")][string]\$Accel,
   [Alias("q")][string]\$QemuPath,
   [Parameter(ValueFromRemainingArguments = \$true)][string[]]\$ExtraArgs
@@ -2811,6 +2849,7 @@ if (-not \$env:QEMU_LOCALE -and (\$env:QEMU_LANG -or \$env:OHOS_QEMU_LOCALE -or 
   \$env:QEMU_LOCALE = if (\$env:QEMU_LANG) { \$env:QEMU_LANG } elseif (\$env:OHOS_QEMU_LOCALE) { \$env:OHOS_QEMU_LOCALE } else { \$env:OHOS_QEMU_LANG }
 }
 if (-not \$env:QEMU_REGION -and \$env:OHOS_QEMU_REGION) { \$env:QEMU_REGION = \$env:OHOS_QEMU_REGION }
+if (-not \$env:QEMU_ALLOW_UNSIGNED_HAP -and \$env:OHOS_QEMU_ALLOW_UNSIGNED_HAP) { \$env:QEMU_ALLOW_UNSIGNED_HAP = \$env:OHOS_QEMU_ALLOW_UNSIGNED_HAP }
 if (-not \$env:QEMU_BIN -and (\$env:QEMU_PATH -or \$env:OHOS_QEMU_BIN)) { \$env:QEMU_BIN = if (\$env:QEMU_PATH) { \$env:QEMU_PATH } else { \$env:OHOS_QEMU_BIN } }
 
 \$Root = Split-Path -Parent (Split-Path -Parent \$MyInvocation.MyCommand.Path)
@@ -2887,6 +2926,7 @@ if (\$CameraFeed) { \$env:QEMU_CAMERA_FEED = \$CameraFeed }
 if (\$Lang) { \$env:QEMU_LOCALE = \$Lang }
 if (\$Region) { \$env:QEMU_REGION = \$Region }
 if (\$HwBridge) { \$env:QEMU_HW_BRIDGE = \$HwBridge }
+if (\$AllowUnsignedHap) { \$env:QEMU_ALLOW_UNSIGNED_HAP = "1" }
 if (\$Accel) { \$env:QEMU_ACCEL = \$Accel }
 if (\$QemuPath) { \$env:QEMU_BIN = \$QemuPath }
 
@@ -2894,6 +2934,7 @@ if (\$QemuPath) { \$env:QEMU_BIN = \$QemuPath }
 \$env:QEMU_ACCESSIBILITY = Resolve-QemuBool "QEMU_ACCESSIBILITY" \$env:QEMU_ACCESSIBILITY
 \$env:QEMU_USB = Resolve-QemuBool "QEMU_USB" \$env:QEMU_USB
 \$env:QEMU_BALLOON = Resolve-QemuBool "QEMU_BALLOON" \$env:QEMU_BALLOON
+\$env:QEMU_ALLOW_UNSIGNED_HAP = Resolve-QemuBool "QEMU_ALLOW_UNSIGNED_HAP" \$env:QEMU_ALLOW_UNSIGNED_HAP
 
 \$MgmtMac = if (\$env:QEMU_MGMT_MAC) { \$env:QEMU_MGMT_MAC } else { "52:54:00:12:34:56" }
 \$PeerMac = if (\$env:QEMU_PEER_MAC) { \$env:QEMU_PEER_MAC } else { "52:54:00:12:35:56" }
@@ -3256,6 +3297,13 @@ if (\$env:QEMU_REGION) {
   }
   \$KernelBootArgs = "\$KernelBootArgs ohos.boot.qemu.region=\$(\$env:QEMU_REGION)"
 }
+if (\$env:QEMU_ALLOW_UNSIGNED_HAP -eq "1") {
+  \$KernelBootArgs = "\$KernelBootArgs ohos.boot.qemu.allow_unsigned_hap=1"
+  Write-Host "Unsigned HAP installation: enabled (ohos.boot.qemu.allow_unsigned_hap=1)"
+}
+# Keep a trailing non-ohos.boot token so OpenHarmony init's IterateNameValuePairs()
+# does not attach /proc/cmdline's trailing newline to the final ohos.boot.* value.
+\$KernelBootArgs = "\$KernelBootArgs rw"
 \$RtcMode = if (\$env:QEMU_RTC -and \$env:QEMU_RTC -in @("localtime", "host")) { "localtime" } else { "utc" }
 \$CapabilityArgs += @("-rtc", "base=\$RtcMode,clock=host")
 if (\$env:QEMU_WATCHDOG -and \$env:QEMU_WATCHDOG -notin @("none", "off", "0")) {
@@ -3436,6 +3484,7 @@ CLI flags override environment variables, which override package defaults.
 | \`--clipboard MODE\` / Windows \`-Clipboard\` | \`QEMU_CLIPBOARD\` | \`auto\` (\`auto\`/\`on\`/\`off\`/\`text:...\`) |
 | \`--camera-feed PAT\` / Windows \`-CameraFeed\` | \`QEMU_CAMERA\` / \`QEMU_CAMERA_FEED\` | \`bars\` (\`bars\`/\`smpte\`/\`squares\`/\`checkers\`/\`cross\`/\`ramp\`/\`noise\`/\`moving\`) |
 | \`--hw-bridge MODE\` / Windows \`-HwBridge\` | \`QEMU_HW_BRIDGE\` | \`auto\` (\`auto\`/\`on\`/\`off\`) |
+| \`--allow-unsigned-hap\` / Windows \`-AllowUnsignedHap\` | \`QEMU_ALLOW_UNSIGNED_HAP\` / \`OHOS_QEMU_ALLOW_UNSIGNED_HAP\` | \`0\` (\`1\`/\`true\` allows unsigned HAP/HSP installation via \`ohos.boot.qemu.allow_unsigned_hap=1\`) |
 | \`-a, --accel MODE\` | \`QEMU_ACCEL\` | \`auto\` |
 | \`-q, --qemu PATH\` | \`QEMU_BIN\` / \`QEMU_PATH\` | product QEMU binary |
 | \`-- ...\` | \`QEMU_EXTRA_ARGS\` | empty |
@@ -3445,6 +3494,8 @@ Examples:
 \`\`\`bash
 ./launch/linux.sh --lang en -r 1280x800 -m 8G -s 8
 QEMU_LANG=en QEMU_RESOLUTION=1280x800 QEMU_HEADLESS=1 QEMU_HDC_PORT=5556 ./launch/linux.sh
+./launch/linux.sh --allow-unsigned-hap
+OHOS_QEMU_ALLOW_UNSIGNED_HAP=1 ./launch/linux.sh
 ./launch/linux.sh --userdata-size 8G
 ./launch/linux.sh --reset
 ./launch/linux.sh --reset --userdata-size 4G
@@ -3665,7 +3716,10 @@ write_full_product_launchers() {
        ! grep -q -- '--usb-serial' "${launch_out}/linux.sh" || \
        ! grep -q -- '--port-forward' "${launch_out}/linux.sh" || \
        ! grep -q -- '--rng' "${launch_out}/linux.sh" || \
+       ! grep -q -- '--allow-unsigned-hap' "${launch_out}/linux.sh" || \
        ! grep -q 'QEMU_RESET_V1' "${launch_out}/qemu_run.sh" || \
+       ! grep -q 'QEMU_ALLOW_UNSIGNED_HAP_V1' "${launch_out}/qemu_run.sh" || \
+       ! grep -q 'QEMU_BOOT_EXTRAS}} rw' "${launch_out}/qemu_run.sh" || \
        ! grep -q 'QEMU_USERDATA_SIZE_V1' "${launch_out}/qemu_run.sh" || \
        ! grep -q 'QEMU_CAPABILITIES_V1' "${launch_out}/qemu_run.sh" || \
        ! grep -q 'virtio-multitouch-pci' "${launch_out}/linux.sh" || \
@@ -3682,6 +3736,10 @@ write_full_product_launchers() {
       "${LAUNCHER_DEFAULT_DISPLAY}" \
       "${LAUNCHER_DEFAULT_CPU}" \
       "${pointer_device}"
+    if ! grep -q 'KernelBootArgs = "\$KernelBootArgs rw"' "${launch_out}/windows.ps1"; then
+      echo "packaged Windows launcher is missing trailing non-ohos.boot cmdline guard" >&2
+      exit 1
+    fi
   elif [ "${product}" = "qemu-arm64-linux-min" ]; then
     write_unix_cli_wrapper \
       "${launch_out}/linux.sh" \
@@ -6016,6 +6074,61 @@ PY
   fi
   rm -rf "${markers_tmpdir}"
   echo "QEMU AMS foreground-process startAbility & Vulkan null-surface markers verified for ${product}"
+
+  local unsigned_tmpdir
+  unsigned_tmpdir="$(mktemp -d)"
+  local bms_so="${unsigned_tmpdir}/libbms.z.so"
+  local hapverify_so="${unsigned_tmpdir}/libhapverify.z.so"
+  if ! dump_first_image_file "${system_image}" "${bms_so}" \
+      /system/lib64/libbms.z.so \
+      /system/lib64/platformsdk/libbms.z.so \
+      /system/lib/libbms.z.so \
+      /system/lib/platformsdk/libbms.z.so \
+      /lib64/libbms.z.so \
+      /lib/libbms.z.so || \
+     ! dump_first_image_file "${system_image}" "${hapverify_so}" \
+      /system/lib64/libhapverify.z.so \
+      /system/lib64/platformsdk/libhapverify.z.so \
+      /system/lib/libhapverify.z.so \
+      /system/lib/platformsdk/libhapverify.z.so \
+      /lib64/libhapverify.z.so \
+      /lib/libhapverify.z.so; then
+    rm -rf "${unsigned_tmpdir}"
+    echo "missing libbms.z.so or libhapverify.z.so in ${system_image}" >&2
+    exit 1
+  fi
+  if ! python3 - "${SCRIPT_DIR}" "${expected_machine}" "${bms_so}" "${hapverify_so}" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from verify_qemu_mesa_bounds_image import verify_elf_markers
+
+expected_machine = int(sys.argv[2])
+verify_elf_markers(
+    Path(sys.argv[3]),
+    expected_machine,
+    (
+        b"ohos.boot.qemu.allow_unsigned_hap",
+        b"OHOS_QEMU_ALLOW_UNSIGNED_HAP_BMS_V1",
+        b"OHOS_QEMU_ALLOW_UNSIGNED_HAP_CODESIGN_V1",
+    ),
+)
+verify_elf_markers(
+    Path(sys.argv[4]),
+    expected_machine,
+    (
+        b"ohos.boot.qemu.allow_unsigned_hap",
+        b"OHOS_QEMU_ALLOW_UNSIGNED_HAP_APPVERIFY_V1",
+    ),
+)
+PY
+  then
+    rm -rf "${unsigned_tmpdir}"
+    exit 1
+  fi
+  rm -rf "${unsigned_tmpdir}"
+  echo "QEMU boot-configurable unsigned HAP markers verified for ${product}"
 
   if [ "${QEMU_VULKAN_COMPONENT:-1}" = "1" ]; then
     local swiftshader_tmpdir
