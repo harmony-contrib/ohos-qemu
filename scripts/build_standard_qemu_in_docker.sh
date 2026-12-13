@@ -348,6 +348,7 @@ MESA_KMS_MAPPING_BUILD_COMPONENT_SCRIPT="${PATCH_ROOT}/common/third_party/mesa3d
 GRAPHICS3D_SCENE_STARTUP_COMPONENT_SCRIPT="${PATCH_ROOT}/common/foundation/graphic/graphic_3d/scene_startup/apply.sh"
 QEMU_POWER_WAKELOCKS_COMPONENT_SCRIPT="${PATCH_ROOT}/common/device/qemu/power_wakelocks/apply.sh"
 QEMU_ANON_VMA_NAME_COMPONENT_SCRIPT="${PATCH_ROOT}/common/device/qemu/anon_vma_name/apply.sh"
+QEMU_ALLOW_UNSIGNED_HAP_COMPONENT_SCRIPT="${PATCH_ROOT}/common/foundation/bundlemanager/bundle_framework/qemu_allow_unsigned_hap/apply.sh"
 QEMU_POWER_BUTTON_COMPONENT_SCRIPT="${PATCH_ROOT}/common/kernel/linux/linux_6_6/qemu_power_button/apply.sh"
 QEMU_VIRTIO_GPU_S2IDLE_COMPONENT_SCRIPT="${PATCH_ROOT}/common/kernel/linux/linux_6_6/qemu_virtio_gpu_s2idle/apply.sh"
 QEMU_BINDER_ASYNC_SENDER_COMPONENT_SCRIPT="${PATCH_ROOT}/common/kernel/linux/linux_6_6/binder_async_sender/apply.sh"
@@ -3597,6 +3598,8 @@ PY
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_ams_same_app_fg_startability_prefix.log"
   bash "${QEMU_ANON_VMA_NAME_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
     2>&1 | tee "${CACHE_ROOT}/logs/prepare_qemu_anon_vma_name_prefix.log"
+  bash "${QEMU_ALLOW_UNSIGNED_HAP_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
+    2>&1 | tee "${CACHE_ROOT}/logs/prepare_qemu_allow_unsigned_hap_prefix.log"
   # Restore the complete USB/MIDI/MTP predecessor, including all three new files.
   # Partial/unknown vectors remain untouched; all original guards still run.
   bash "${QEMU_USB_MIDI_SHARED_DEVICE_SCRIPT}" --source-root "${OHOS_ROOT}" --rewind \
@@ -4567,6 +4570,10 @@ PY
     2>&1 | tee "${CACHE_ROOT}/logs/apply_qemu_anon_vma_name_component.log"
   bash "${QEMU_ANON_VMA_NAME_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --require-patched \
     2>&1 | tee "${CACHE_ROOT}/logs/verify_qemu_anon_vma_name_component.log"
+  bash "${QEMU_ALLOW_UNSIGNED_HAP_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" \
+    2>&1 | tee "${CACHE_ROOT}/logs/apply_qemu_allow_unsigned_hap_component.log"
+  bash "${QEMU_ALLOW_UNSIGNED_HAP_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --require-patched \
+    2>&1 | tee "${CACHE_ROOT}/logs/verify_qemu_allow_unsigned_hap_component.log"
   if [ "${DEVICE_TYPE}" = "2in1" ]; then
     bash "${FILEMANAGER_FULL_MOUNT_COMPONENT_SCRIPT}" --source-root "${OHOS_ROOT}" --enable \
       2>&1 | tee "${CACHE_ROOT}/logs/apply_2in1_filemanager_full_mount_component.log"

@@ -102,6 +102,10 @@ CLI flags override environment variables, which override package defaults:
 # Pure environment-variable CI launch (every CLI flag has a matching QEMU_* / OHOS_QEMU_* env var)
 QEMU_LANG=en QEMU_RESOLUTION=1280x800 QEMU_HEADLESS=1 QEMU_HDC_PORT=5556 ./launch/linux.sh
 
+# Boot-time unsigned HAP installation (disabled by default for parity with real devices)
+./launch/linux.sh --allow-unsigned-hap
+OHOS_QEMU_ALLOW_UNSIGNED_HAP=1 ./launch/linux.sh
+
 # Headless / VNC
 ./launch/linux.sh --headless
 ./launch/linux.sh --display vnc --vnc-display 21   # TCP 5921
@@ -165,6 +169,7 @@ powershell.exe -ExecutionPolicy Bypass -File ./launch/windows.ps1 -Lang en -Cpu 
 | `--clipboard MODE` | `QEMU_CLIPBOARD` | `auto` (`auto\|on\|off\|text:...`, host-guest clipboard bridge -> `/data/service/el1/public/qemu_clipboard.txt`) |
 | `--camera-feed PATTERN` | `QEMU_CAMERA` / `QEMU_CAMERA_FEED` | `bars` (`bars\|smpte\|squares\|checkers\|cross\|ramp\|noise\|moving`, live-switchable via `/data/vendor/camera_scene.cfg`) |
 | `--hw-bridge MODE` | `QEMU_HW_BRIDGE` | `auto` (`auto\|on\|off`, host-guest `ohos.hw.bridge0` control channel) |
+| `--allow-unsigned-hap` | `QEMU_ALLOW_UNSIGNED_HAP` / `OHOS_QEMU_ALLOW_UNSIGNED_HAP` | `0` (`1`/`true` allows unsigned HAP/HSP installation via `ohos.boot.qemu.allow_unsigned_hap=1`) |
 | `-a, --accel` | `QEMU_ACCEL` | `auto` (`hvf`/`kvm`/`tcg`/`whpx`) |
 | `-q, --qemu PATH` | `QEMU_BIN` / `QEMU_PATH` | product `qemu-system-*` |
 | `-- ...` | `QEMU_EXTRA_ARGS` | empty |
@@ -175,7 +180,7 @@ parameters (`-Resolution`, `-Lang`, `-Locale`, `-Region`, `-Memory`,
 `-UserdataSize`, `-Reset`, `-Smp`, `-Cpu`, `-Display`, `-Headless`, `-UsbSerial`,
 `-PortForward`, `-Rng`, `-Sdcard`, `-NvmeDisk`, `-Gps`, `-Sensor`, `-Battery`,
 `-Thermal`, `-Instance`, `-Peer`, `-Rtc`, `-Watchdog`, `-CameraFeed`,
-`-Clipboard`, `-HwBridge`, …) or via the `QEMU_*` / `OHOS_QEMU_*` environment
+`-Clipboard`, `-HwBridge`, `-AllowUnsignedHap`, …) or via the `QEMU_*` / `OHOS_QEMU_*` environment
 variables above.
 
 ### Multi-language & English UI (`--lang en` / `QEMU_LANG=en`)

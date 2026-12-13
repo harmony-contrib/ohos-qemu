@@ -10,6 +10,19 @@ in `hap-sign`, for local QEMU development.
 
 ## Sign for the target guest
 
+> [!NOTE]
+> For local development convenience without device-specific signing, guests can
+> also be booted with `--allow-unsigned-hap` (Windows `-AllowUnsignedHap`, or
+> environment variable `QEMU_ALLOW_UNSIGNED_HAP=1` /
+> `OHOS_QEMU_ALLOW_UNSIGNED_HAP=1`), which injects
+> `ohos.boot.qemu.allow_unsigned_hap=1`. When enabled, BMS accepts unsigned
+> HAPs/HSPs (defaulting empty `apl` to `"normal"` with empty ACLs) and bypasses
+> debug-profile device UDID checks (`device-ids=["*"]` debug profiles install and
+> keep their signed ACLs). Default boots leave this disabled so standard signature
+> enforcement matches real devices; unsigned HAPs declaring ACL-restricted
+> permissions (`9568289`) still require signing with `--acl` (or a debug-signed
+> profile with those ACLs).
+
 Connect to the guest's HDC forwarding port and read its identity:
 
 ```bash
